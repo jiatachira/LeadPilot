@@ -28,6 +28,7 @@ object CallRecorderManager {
 
     private var recorder: MediaRecorder? = null
     private var currentFile: File? = null
+    private var appContext: Context? = null
     @Volatile
     var isRecording: Boolean = false
         private set
@@ -36,6 +37,7 @@ object CallRecorderManager {
         private set
 
     private var player: MediaPlayer? = null
+    private var activeFis: FileInputStream? = null
     @Volatile
     var playingPath: String? = null
         private set
@@ -110,10 +112,11 @@ object CallRecorderManager {
             return false
         }
 
+        appContext = context.applicationContext
         val sanitizedPhone = phone.replace(Regex("[^0-9+]"), "").ifBlank { "unknown" }
         val timestamp = System.currentTimeMillis()
 
-        // Always record to app-private external files dir to avoid scoped storage issues
+        // Always record to app-private external files dir first to avoid scoped storage permission issues
         val recordingDir = try {
             val dir = File(context.getExternalFilesDir(null) ?: context.filesDir, RECORDINGS_DIR)
             if (!dir.exists()) dir.mkdirs()
@@ -125,21 +128,22 @@ object CallRecorderManager {
         }
         val outFile = File(recordingDir, "call_${sanitizedPhone}_$timestamp.m4a")
 
-        val sources = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            listOf(
-                MediaRecorder.AudioSource.VOICE_COMMUNICATION,
-                MediaRecorder.AudioSource.MIC
-            )
-        } else {
-            listOf(
-                MediaRecorder.AudioSource.VOICE_COMMUNICATION,
-                MediaRecorder.AudioSource.VOICE_CALL,
-                MediaRecorder.AudioSource.MIC
-            )
+        // Priority order of audio sources:
+        // 1. VOICE_CALL: Best source on OEM devices (Xiaomi, Samsung, Transsion, etc.) - records both sides digitally.
+        // 2. VOICE_RECOGNITION: High-gain voice processing without AEC cancellation.
+        // 3. MIC: Standard hardware microphone.
+        // 4. UNPROCESSED (Android 7+): Raw microphone audio.
+        // 5. CAMCORDER: Secondary microphone.
+        // NOTE: VOICE_COMMUNICATION is intentionally omitted because it is designed for VoIP and
+        // Android OS mutes it with silence during active cellular calls.
+        val sources = mutableListOf<Int>()
+        sources.add(MediaRecorder.AudioSource.VOICE_CALL)
+        sources.add(MediaRecorder.AudioSource.VOICE_RECOGNITION)
+        sources.add(MediaRecorder.AudioSource.MIC)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            sources.add(MediaRecorder.AudioSource.UNPROCESSED)
         }
-
-        // Try each audio source until one succeeds
-        var lastError: String? = null
+        sources.add(MediaRecorder.AudioSource.CAMCORDER)
 
         for (source in sources) {
             var mr: MediaRecorder? = null
@@ -153,8 +157,15 @@ object CallRecorderManager {
                 mr.setAudioSource(source)
                 mr.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
                 mr.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                mr.setAudioEncodingBitRate(96000)
-                mr.setAudioSamplingRate(44100)
+                try {
+                    mr.setAudioEncodingBitRate(128000)
+                    mr.setAudioSamplingRate(44100)
+                } catch (_: Exception) {
+                    try {
+                        mr.setAudioEncodingBitRate(64000)
+                        mr.setAudioSamplingRate(16000)
+                    } catch (_: Exception) {}
+                }
                 mr.setOutputFile(outFile.absolutePath)
                 mr.prepare()
                 mr.start()
@@ -183,9 +194,10 @@ object CallRecorderManager {
         return false
     }
 
-    fun stopRecording(): String? {
+    fun stopRecording(context: Context? = null): String? {
         if (!isRecording) return null
-        val savedPath = currentFile?.absolutePath
+        val savedFile = currentFile
+        val savedPath = savedFile?.absolutePath
         try {
             recorder?.stop()
         } catch (e: Exception) {
@@ -200,22 +212,88 @@ object CallRecorderManager {
             recordingStartedAtMs = 0L
             currentFile = null
         }
-        return if (savedPath != null && File(savedPath).exists() && File(savedPath).length() > 512) {
-            savedPath
+
+        if (savedPath != null && File(savedPath).exists() && File(savedPath).length() > 512) {
+            val ctx = context ?: appContext
+            if (ctx != null) {
+                exportRecordingToSelectedLocation(ctx, File(savedPath))
+            }
+            return savedPath
         } else {
             try {
                 if (savedPath != null) File(savedPath).delete()
             } catch (_: Exception) {}
-            null
+            return null
+        }
+    }
+
+    fun exportRecordingToSelectedLocation(context: Context, sourceFile: File) {
+        val location = getRecordingStorageLocation(context)
+        if (location == LOCATION_APP_INTERNAL) {
+            return
+        }
+
+        try {
+            val targetDir = getRecordingsDir(context)
+            if (!targetDir.exists()) targetDir.mkdirs()
+            val targetFile = File(targetDir, sourceFile.name)
+
+            if (targetFile.absolutePath != sourceFile.absolutePath) {
+                sourceFile.copyTo(targetFile, overwrite = true)
+                Log.d(TAG, "Copied recording to target location: ${targetFile.absolutePath}")
+            }
+
+            // Also register with MediaStore so it appears in Music/Audio players
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                try {
+                    val relativePath = if (location == LOCATION_DOCUMENTS) {
+                        "Documents/LeadPilotRecordings"
+                    } else {
+                        "Music/LeadPilotRecordings"
+                    }
+                    val values = android.content.ContentValues().apply {
+                        put(android.provider.MediaStore.Audio.Media.DISPLAY_NAME, sourceFile.name)
+                        put(android.provider.MediaStore.Audio.Media.MIME_TYPE, "audio/mp4")
+                        put(android.provider.MediaStore.Audio.Media.RELATIVE_PATH, relativePath)
+                        put(android.provider.MediaStore.Audio.Media.IS_PENDING, 1)
+                    }
+                    val resolver = context.contentResolver
+                    val uri = resolver.insert(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
+                    if (uri != null) {
+                        resolver.openOutputStream(uri)?.use { out ->
+                            sourceFile.inputStream().use { inp ->
+                                inp.copyTo(out)
+                            }
+                        }
+                        values.clear()
+                        values.put(android.provider.MediaStore.Audio.Media.IS_PENDING, 0)
+                        resolver.update(uri, values, null, null)
+                        Log.d(TAG, "Exported recording to MediaStore: $uri")
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "MediaStore export error: ${e.message}")
+                }
+            } else {
+                android.media.MediaScannerConnection.scanFile(
+                    context,
+                    arrayOf(targetFile.absolutePath),
+                    arrayOf("audio/mp4", "audio/m4a"),
+                    null
+                )
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "exportRecordingToSelectedLocation error: ${e.message}")
         }
     }
 
     fun listRecordings(context: Context): List<Map<String, Any>> {
-        // Always scan both the user-selected dir AND app-private external files dir
         val selectedDir = getRecordingsDir(context)
         val appPrivateDir = File(context.getExternalFilesDir(null) ?: context.filesDir, RECORDINGS_DIR)
         val appInternalDir = File(context.filesDir, RECORDINGS_DIR)
-        val dirsToScan = listOfNotNull(selectedDir, appPrivateDir, appInternalDir)
+        val musicDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC)?.let { File(it, "LeadPilotRecordings") }
+        val docDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)?.let { File(it, "LeadPilotRecordings") }
+
+        val dirsToScan = listOfNotNull(selectedDir, appPrivateDir, appInternalDir, musicDir, docDir)
             .distinctBy { it.absolutePath }
 
         val allFiles = mutableListOf<File>()
@@ -250,7 +328,20 @@ object CallRecorderManager {
         }
         return try {
             val file = File(path)
-            file.exists() && file.delete()
+            val name = file.name
+            val deleted = file.exists() && file.delete()
+            appContext?.let { ctx ->
+                val appPrivateDir = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, RECORDINGS_DIR)
+                val musicDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC)?.let { File(it, "LeadPilotRecordings") }
+                val docDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)?.let { File(it, "LeadPilotRecordings") }
+                listOfNotNull(appPrivateDir, musicDir, docDir).forEach { d ->
+                    val duplicate = File(d, name)
+                    if (duplicate.exists() && duplicate.absolutePath != file.absolutePath) {
+                        duplicate.delete()
+                    }
+                }
+            }
+            deleted
         } catch (_: Exception) {
             false
         }
@@ -267,14 +358,21 @@ object CallRecorderManager {
 
             if (context != null) {
                 val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-                // MODE_IN_COMMUNICATION causes issues for playback - use NORMAL
-                if (am?.mode != AudioManager.MODE_NORMAL) {
-                    am?.mode = AudioManager.MODE_NORMAL
+                if (am != null) {
+                    if (am.mode != AudioManager.MODE_NORMAL) {
+                        am.mode = AudioManager.MODE_NORMAL
+                    }
+                    am.isSpeakerphoneOn = false
+                    val curVol = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+                    val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                    if (curVol == 0 && maxVol > 0) {
+                        am.setStreamVolume(AudioManager.STREAM_MUSIC, (maxVol * 0.7).toInt().coerceAtLeast(1), 0)
+                    }
                 }
-                am?.isSpeakerphoneOn = false
             }
 
             val fis = FileInputStream(file)
+            activeFis = fis
             val mp = MediaPlayer().apply {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                     setAudioAttributes(
@@ -292,9 +390,13 @@ object CallRecorderManager {
                 setOnCompletionListener {
                     stopPlayback()
                 }
+                setOnErrorListener { _, what, extra ->
+                    Log.e(TAG, "MediaPlayer error: what=$what, extra=$extra")
+                    stopPlayback()
+                    true
+                }
                 start()
             }
-            fis.close()
             player = mp
             playingPath = path
             Log.d(TAG, "Successfully started playback: $path (size=${file.length()})")
@@ -313,6 +415,10 @@ object CallRecorderManager {
         try {
             player?.release()
         } catch (_: Exception) {}
+        try {
+            activeFis?.close()
+        } catch (_: Exception) {}
+        activeFis = null
         player = null
         playingPath = null
     }
