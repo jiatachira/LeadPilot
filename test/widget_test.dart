@@ -3785,7 +3785,7 @@ void main() {
       await tester.tap(checkBtn);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('LeadPilot is up to date (v1.32.6).'), findsOneWidget);
+      expect(find.text('LeadPilot is up to date (v1.32.7).'), findsOneWidget);
 
       // Toggle Auto-check
       final switchFinder = find.byKey(const Key('auto_check_updates_switch'));
@@ -4436,9 +4436,9 @@ void main() {
   });
 
   test(
-    'Clean Architecture: exports all modular components and version is 1.32.6',
+    'Clean Architecture: exports all modular components and version is 1.32.7',
     () {
-      expect(kAppVersion, '1.32.6');
+      expect(kAppVersion, '1.32.7');
       final store = MemoryAppSettingsStore();
       expect(store, isNotNull);
       const student = Student(name: 'Enterprise Lead', phone: '0771234567');
@@ -5202,44 +5202,67 @@ void main() {
     },
   );
 
-  test('Recording storage location defaults to music and allows setting updates', () async {
-    final binding = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    String location = 'music';
-    binding.setMockMethodCallHandler(
-      const MethodChannel('com.example.call_dial/caller_id'),
-      (call) async {
-        if (call.method == 'getRecordingStorageLocation') return location;
-        if (call.method == 'setRecordingStorageLocation') {
-          location = call.arguments['location'] as String? ?? 'music';
+  test(
+    'Recording storage location defaults to music and allows setting updates',
+    () async {
+      final binding =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      String location = 'music';
+      binding.setMockMethodCallHandler(
+        const MethodChannel('com.example.call_dial/caller_id'),
+        (call) async {
+          if (call.method == 'getRecordingStorageLocation') return location;
+          if (call.method == 'setRecordingStorageLocation') {
+            location = call.arguments['location'] as String? ?? 'music';
+            return null;
+          }
+          if (call.method == 'getRecordingStoragePath')
+            return '/storage/emulated/0/Music';
           return null;
-        }
-        if (call.method == 'getRecordingStoragePath') return '/storage/emulated/0/Music';
-        return null;
-      },
-    );
+        },
+      );
 
-    expect(await CallerIdService.getRecordingStorageLocation(), 'music');
-    await CallerIdService.setRecordingStorageLocation('documents');
-    expect(await CallerIdService.getRecordingStorageLocation(), 'documents');
-    await CallerIdService.setRecordingStorageLocation('internal');
-    expect(await CallerIdService.getRecordingStorageLocation(), 'internal');
-    expect(await CallerIdService.getRecordingStoragePath(), isA<String>());
-  });
+      expect(await CallerIdService.getRecordingStorageLocation(), 'music');
+      await CallerIdService.setRecordingStorageLocation('documents');
+      expect(await CallerIdService.getRecordingStorageLocation(), 'documents');
+      await CallerIdService.setRecordingStorageLocation('internal');
+      expect(await CallerIdService.getRecordingStorageLocation(), 'internal');
+      expect(await CallerIdService.getRecordingStoragePath(), isA<String>());
+    },
+  );
 
-  testWidgets('Recents screen deduplicates repeated calls within 30 seconds', (tester) async {
+  testWidgets('Recents screen deduplicates repeated calls within 30 seconds', (
+    tester,
+  ) async {
     final now = DateTime.now().millisecondsSinceEpoch;
-    final binding = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final binding =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     binding.setMockMethodCallHandler(
       const MethodChannel('com.example.call_dial/caller_id'),
       (call) async {
         if (call.method == 'getSystemCallLogs') {
           // Return system logs that already have duplicates (same number within 10s)
           return [
-            {'phone': '0771234567', 'timestamp': now, 'duration': 15, 'type': 'outgoing'},
+            {
+              'phone': '0771234567',
+              'timestamp': now,
+              'duration': 15,
+              'type': 'outgoing',
+            },
             // Duplicate within 10s - should be deduplicated:
-            {'phone': '0771234567', 'timestamp': now - 10000, 'duration': 15, 'type': 'outgoing'},
+            {
+              'phone': '0771234567',
+              'timestamp': now - 10000,
+              'duration': 15,
+              'type': 'outgoing',
+            },
             // Different call earlier:
-            {'phone': '0779998888', 'timestamp': now - 60000, 'duration': 5, 'type': 'incoming'},
+            {
+              'phone': '0779998888',
+              'timestamp': now - 60000,
+              'duration': 5,
+              'type': 'incoming',
+            },
           ];
         }
         if (call.method == 'getCallHistory') return [];
@@ -5267,44 +5290,201 @@ void main() {
     expect(find.text('0779998888'), findsOneWidget);
   });
 
-  test('Recording audio source, helper status, and diagnostics bridge calls', () async {
-    final binding = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    String audioSource = 'auto';
-    binding.setMockMethodCallHandler(
-      const MethodChannel('com.example.call_dial/caller_id'),
-      (call) async {
-        if (call.method == 'hasMicrophonePermission') return true;
-        if (call.method == 'isCallRecordingHelperEnabled') return true;
-        if (call.method == 'getRecordingAudioSource') return audioSource;
-        if (call.method == 'setRecordingAudioSource') {
-          audioSource = call.arguments['source'] as String? ?? 'auto';
+  test(
+    'Recording audio source, helper status, and diagnostics bridge calls',
+    () async {
+      final binding =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      String audioSource = 'auto';
+      binding.setMockMethodCallHandler(
+        const MethodChannel('com.example.call_dial/caller_id'),
+        (call) async {
+          if (call.method == 'hasMicrophonePermission') return true;
+          if (call.method == 'isCallRecordingHelperEnabled') return true;
+          if (call.method == 'getRecordingAudioSource') return audioSource;
+          if (call.method == 'setRecordingAudioSource') {
+            audioSource = call.arguments['source'] as String? ?? 'auto';
+            return null;
+          }
+          if (call.method == 'getRecordingDiagnostics') {
+            return {
+              'hasMicPermission': true,
+              'isHelperEnabled': true,
+              'audioSource': audioSource,
+              'lastSourceName': 'Voice Recognition',
+              'lastHadSound': true,
+              'lastWasSilenced': false,
+            };
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => binding.setMockMethodCallHandler(
+          const MethodChannel('com.example.call_dial/caller_id'),
+          null,
+        ),
+      );
+
+      expect(await CallerIdService.hasMicrophonePermission(), isTrue);
+      expect(await CallerIdService.isCallRecordingHelperEnabled(), isTrue);
+      expect(await CallerIdService.getRecordingAudioSource(), 'auto');
+      await CallerIdService.setRecordingAudioSource('voice_recognition');
+      expect(
+        await CallerIdService.getRecordingAudioSource(),
+        'voice_recognition',
+      );
+      final diag = await CallerIdService.getRecordingDiagnostics();
+      expect(diag['lastHadSound'], isTrue);
+      expect(diag['lastSourceName'], 'Voice Recognition');
+    },
+  );
+
+  testWidgets(
+    'Tapping 2-letter avatar in StudentCard and RecentsScreen opens per-contact call history with recording playback',
+    (tester) async {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      String? playedPath;
+      bool stopCalled = false;
+
+      final binding =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      binding.setMockMethodCallHandler(CallerIdService.channel, (call) async {
+        if (call.method == 'getSystemCallLogs') {
+          return [
+            {
+              'phone': '0771234567',
+              'duration': 52,
+              'type': 'outgoing',
+              'timestamp': now - 60000,
+            },
+            {
+              'phone': '0771234567',
+              'duration': 0,
+              'type': 'missed',
+              'timestamp': now - 3600000,
+            },
+            {
+              'phone': '0719998888',
+              'duration': 18,
+              'type': 'incoming',
+              'timestamp': now - 120000,
+            },
+          ];
+        }
+        if (call.method == 'getCallHistory') return [];
+        if (call.method == 'listRecordings') {
+          return [
+            {
+              'path': '/tmp/call_0771234567_1.m4a',
+              'phone': '0771234567',
+              'timestampMs': now - 59000,
+              'sizeBytes': 18000,
+            },
+          ];
+        }
+        if (call.method == 'playRecording') {
+          playedPath = (call.arguments as Map?)?['path'] as String?;
+          return true;
+        }
+        if (call.method == 'stopPlayback') {
+          stopCalled = true;
           return null;
         }
-        if (call.method == 'getRecordingDiagnostics') {
-          return {
-            'hasMicPermission': true,
-            'isHelperEnabled': true,
-            'audioSource': audioSource,
-            'lastSourceName': 'Voice Recognition',
-            'lastHadSound': true,
-            'lastWasSilenced': false,
-          };
+        if (call.method == 'getPlaybackStatus') {
+          return {'isPlaying': true};
         }
         return null;
-      },
-    );
-    addTearDown(() => binding.setMockMethodCallHandler(
-      const MethodChannel('com.example.call_dial/caller_id'),
-      null,
-    ));
+      });
+      addTearDown(
+        () => binding.setMockMethodCallHandler(CallerIdService.channel, null),
+      );
 
-    expect(await CallerIdService.hasMicrophonePermission(), isTrue);
-    expect(await CallerIdService.isCallRecordingHelperEnabled(), isTrue);
-    expect(await CallerIdService.getRecordingAudioSource(), 'auto');
-    await CallerIdService.setRecordingAudioSource('voice_recognition');
-    expect(await CallerIdService.getRecordingAudioSource(), 'voice_recognition');
-    final diag = await CallerIdService.getRecordingDiagnostics();
-    expect(diag['lastHadSound'], isTrue);
-    expect(diag['lastSourceName'], 'Voice Recognition');
-  });
+      const kasun = Student(
+        name: 'Kasun Perera',
+        phone: '0771234567',
+        callStatus: 'Interested',
+      );
+
+      // 1. Test tapping 2-letter badge on StudentCard (Leads window)
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => StudentCard(
+                student: kasun,
+                onTap: () {},
+                onLongPress: () {},
+                onCall: () {},
+                onWhatsApp: () {},
+                onSms: () {},
+                onNote: () {},
+                onSaveContact: () {},
+                onAvatarTap: () => showContactCallHistorySheet(
+                  ctx,
+                  displayName: kasun.name,
+                  phone: kasun.phone,
+                  student: kasun,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('KP'));
+      await tester.pumpAndSettle();
+
+      // Sheet shows Kasun's 2 calls & 1 recording, and excludes 0719998888
+      expect(find.text('2 Calls'), findsOneWidget);
+      expect(find.text('1 Recording'), findsOneWidget);
+      expect(find.text('0719998888'), findsNothing);
+      expect(find.text('Play Recording'), findsOneWidget);
+
+      await tester.tap(find.text('Play Recording'));
+      await tester.pump();
+      expect(playedPath, '/tmp/call_0771234567_1.m4a');
+      expect(find.text('Stop'), findsOneWidget);
+
+      await tester.tap(find.text('Stop'));
+      await tester.pump();
+      expect(stopCalled, isTrue);
+
+      // Close sheet
+      Navigator.of(tester.element(find.byType(ContactCallHistorySheet))).pop();
+      await tester.pumpAndSettle();
+
+      // 2. Test tapping 2-letter badge in RecentsScreen (Call Log)
+      playedPath = null;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RecentsScreen(
+            students: const [kasun],
+            onOpenStudent: (_) {},
+            onCallNumber: (_) async {},
+            onOpenDialpad: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Recents renders 2-letter badge 'KP' for matched contact
+      expect(find.text('KP'), findsNWidgets(2));
+      await tester.tap(find.text('KP').first);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ContactCallHistorySheet), findsOneWidget);
+      expect(find.text('2 Calls'), findsOneWidget);
+      final sheetPlayBtn = find.descendant(
+        of: find.byType(ContactCallHistorySheet),
+        matching: find.text('Play Recording'),
+      );
+      expect(sheetPlayBtn, findsOneWidget);
+
+      await tester.tap(sheetPlayBtn);
+      await tester.pump();
+      expect(playedPath, '/tmp/call_0771234567_1.m4a');
+    },
+  );
 }

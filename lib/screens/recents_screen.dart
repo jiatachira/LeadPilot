@@ -149,13 +149,47 @@ class _RecentsScreenState extends State<RecentsScreen> {
 
     final maxWindowMs =
         (durationSec * 1000) + 120000; // duration + 2 min buffer
+    Map<String, dynamic>? best;
+    int bestDelta = maxWindowMs + 1;
     for (final r in matching) {
       final recTs = (r['timestampMs'] as num?)?.toInt() ?? 0;
-      if (recTs > 0 && (callTimestampMs - recTs).abs() <= maxWindowMs) {
-        return r;
+      if (recTs > 0) {
+        final delta = (callTimestampMs - recTs).abs();
+        if (delta <= maxWindowMs && delta < bestDelta) {
+          bestDelta = delta;
+          best = r;
+        }
       }
     }
-    return null;
+    return best;
+  }
+
+  Future<void> _openContactHistorySheet(
+    BuildContext context, {
+    required String displayName,
+    required String phone,
+    Student? student,
+  }) async {
+    _playbackPollTimer?.cancel();
+    if (_isPlaying) {
+      await CallerIdService.stopPlayback();
+      if (mounted) {
+        setState(() {
+          _isPlaying = false;
+          _playingPath = null;
+        });
+      }
+    }
+    if (!context.mounted) return;
+    await showContactCallHistorySheet(
+      context,
+      displayName: displayName,
+      phone: phone,
+      student: student,
+      onCallNumber: widget.onCallNumber,
+      onOpenStudent: student != null ? () => widget.onOpenStudent(student) : null,
+    );
+    await _load();
   }
 
   List<Map<String, dynamic>> get _filtered {
@@ -417,11 +451,69 @@ class _RecentsScreenState extends State<RecentsScreen> {
     final isThisPlaying =
         recPath.isNotEmpty && _playingPath == recPath && _isPlaying;
 
+    final isDark = theme.brightness == Brightness.dark;
+    final hasInitials =
+        student != null && RegExp(r'[A-Za-z]').hasMatch(student.initials);
+
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      leading: CircleAvatar(
-        backgroundColor: dirColor.withValues(alpha: 0.12),
-        child: Icon(dirIcon, color: dirColor, size: 20),
+      leading: Tooltip(
+        message: 'View call history & recordings',
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: phone.isNotEmpty || student != null
+                ? () => _openContactHistorySheet(
+                    context,
+                    displayName: title,
+                    phone: phone.isNotEmpty ? phone : (student?.phone ?? ''),
+                    student: student,
+                  )
+                : null,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                CircleAvatar(
+                  radius: 21,
+                  backgroundColor: hasInitials
+                      ? (isDark
+                            ? const Color(0xFF17382F)
+                            : const Color(0xFFEAF3F1))
+                      : dirColor.withValues(alpha: 0.12),
+                  child: hasInitials
+                      ? Text(
+                          student.initials,
+                          style: const TextStyle(
+                            color: _green,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13,
+                          ),
+                        )
+                      : Icon(dirIcon, color: dirColor, size: 20),
+                ),
+                if (hasInitials)
+                  Positioned(
+                    right: -2,
+                    bottom: -2,
+                    child: Container(
+                      width: 17,
+                      height: 17,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surface,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: theme.colorScheme.outlineVariant,
+                          width: 0.8,
+                        ),
+                      ),
+                      child: Icon(dirIcon, color: dirColor, size: 11),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
       ),
       title: Row(
         children: [

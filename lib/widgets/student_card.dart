@@ -10,6 +10,7 @@ class StudentCard extends StatelessWidget {
     required this.onSms,
     required this.onNote,
     required this.onSaveContact,
+    this.onAvatarTap,
     this.isSelectionMode = false,
     this.isSelected = false,
     super.key,
@@ -23,6 +24,7 @@ class StudentCard extends StatelessWidget {
   final VoidCallback onSms;
   final VoidCallback onNote;
   final VoidCallback onSaveContact;
+  final VoidCallback? onAvatarTap;
   final bool isSelectionMode;
   final bool isSelected;
 
@@ -70,47 +72,59 @@ class StudentCard extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Badge(
-                  isLabelVisible:
-                      !isSelectionMode && activity.unansweredStreak >= 3,
-                  alignment: Alignment.topRight,
-                  backgroundColor: activity.unansweredStreak >= 5
-                      ? const Color(0xFFD64545)
-                      : const Color(0xFFE58A18),
-                  largeSize: 18,
-                  padding: const EdgeInsets.symmetric(horizontal: 5),
-                  label: Text(
-                    '${activity.unansweredStreak}',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w900,
-                      fontSize: 10,
-                      color: Colors.white,
-                    ),
-                  ),
-                  child: CircleAvatar(
-                    radius: 22,
-                    backgroundColor: isSelectionMode && isSelected
-                        ? _green
-                        : isDark
-                        ? const Color(0xFF17382F)
-                        : const Color(0xFFEAF3F1),
-                    child: isSelectionMode
-                        ? Icon(
-                            isSelected
-                                ? Icons.check_rounded
-                                : Icons.circle_outlined,
-                            color: isSelected
-                                ? Colors.white
-                                : theme.colorScheme.onSurfaceVariant,
-                          )
-                        : Text(
-                            student.initials,
-                            style: const TextStyle(
-                              color: _green,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 14,
-                            ),
+                Tooltip(
+                  message: 'View call history & recordings',
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: isSelectionMode
+                          ? onLongPress
+                          : (onAvatarTap ?? onNote),
+                      child: Badge(
+                        isLabelVisible:
+                            !isSelectionMode && activity.unansweredStreak >= 3,
+                        alignment: Alignment.topRight,
+                        backgroundColor: activity.unansweredStreak >= 5
+                            ? const Color(0xFFD64545)
+                            : const Color(0xFFE58A18),
+                        largeSize: 18,
+                        padding: const EdgeInsets.symmetric(horizontal: 5),
+                        label: Text(
+                          '${activity.unansweredStreak}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w900,
+                            fontSize: 10,
+                            color: Colors.white,
                           ),
+                        ),
+                        child: CircleAvatar(
+                          radius: 22,
+                          backgroundColor: isSelectionMode && isSelected
+                              ? _green
+                              : isDark
+                              ? const Color(0xFF17382F)
+                              : const Color(0xFFEAF3F1),
+                          child: isSelectionMode
+                              ? Icon(
+                                  isSelected
+                                      ? Icons.check_rounded
+                                      : Icons.circle_outlined,
+                                  color: isSelected
+                                      ? Colors.white
+                                      : theme.colorScheme.onSurfaceVariant,
+                                )
+                              : Text(
+                                  student.initials,
+                                  style: const TextStyle(
+                                    color: _green,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),

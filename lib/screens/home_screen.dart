@@ -1399,6 +1399,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 _openWhatsAppChat(students[index]),
                             onSms: () => _sendStudentSms(students[index]),
                             onNote: () => _showStudentNote(students[index]),
+                            onAvatarTap: () {
+                              final st = students[index];
+                              showContactCallHistorySheet(
+                                context,
+                                displayName: st.name,
+                                phone: st.phone,
+                                student: st,
+                                onCallNumber: _callRawPhoneNumber,
+                                onOpenStudent: () => _editStudent(st),
+                              );
+                            },
                             onSaveContact: () =>
                                 _saveStudentContact(students[index]),
                           ),
