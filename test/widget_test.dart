@@ -5216,8 +5216,9 @@ void main() {
             location = call.arguments['location'] as String? ?? 'music';
             return null;
           }
-          if (call.method == 'getRecordingStoragePath')
+          if (call.method == 'getRecordingStoragePath') {
             return '/storage/emulated/0/Music';
+          }
           return null;
         },
       );
