@@ -481,6 +481,14 @@ class MainActivity : FlutterFragmentActivity() {
                         CallRecorderManager.setAutoRecordEnabled(this, enabled)
                         result.success(null)
                     }
+                    "isAutoSpeakerRecordingEnabled" -> {
+                        result.success(CallRecorderManager.isAutoSpeakerRecordingEnabled(this))
+                    }
+                    "setAutoSpeakerRecordingEnabled" -> {
+                        val enabled = call.argument<Boolean>("enabled") ?: false
+                        CallRecorderManager.setAutoSpeakerRecordingEnabled(this, enabled)
+                        result.success(null)
+                    }
                     "getRecordingStorageLocation" -> {
                         result.success(CallRecorderManager.getRecordingStorageLocation(this))
                     }

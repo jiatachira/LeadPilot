@@ -155,6 +155,12 @@ object LeadPilotCallManager {
                             if (shouldAutoRecord) {
                                 val started = CallRecorderManager.startRecording(service.applicationContext, phone)
                                 if (started) {
+                                    if (CallRecorderManager.isAutoSpeakerRecordingEnabled(service.applicationContext) &&
+                                        currentAudioState?.route != CallAudioState.ROUTE_BLUETOOTH &&
+                                        currentAudioState?.route != CallAudioState.ROUTE_SPEAKER
+                                    ) {
+                                        service.setAudioRoute(CallAudioState.ROUTE_SPEAKER)
+                                    }
                                     InCallNotificationHelper.showOngoingCall(
                                         service.applicationContext,
                                         displayName,
@@ -418,7 +424,15 @@ object LeadPilotCallManager {
                 includeMicrophone = true,
                 service = inCallService
             )
-            CallRecorderManager.startRecording(context.applicationContext, phone)
+            val started = CallRecorderManager.startRecording(context.applicationContext, phone)
+            if (started &&
+                CallRecorderManager.isAutoSpeakerRecordingEnabled(context.applicationContext) &&
+                currentAudioState?.route != CallAudioState.ROUTE_BLUETOOTH &&
+                currentAudioState?.route != CallAudioState.ROUTE_SPEAKER
+            ) {
+                inCallService?.setAudioRoute(CallAudioState.ROUTE_SPEAKER)
+            }
+            started
         }
         primaryCall?.let { call ->
             val phone = getPhoneNumber(call)

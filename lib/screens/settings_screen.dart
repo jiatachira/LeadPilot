@@ -949,6 +949,7 @@ class _CallingSettingsSubPageState extends State<_CallingSettingsSubPage>
   late bool _directCalling = widget.directCalling;
   bool? _isDefaultDialer;
   bool _autoRecord = false;
+  bool _autoSpeakerRecording = false;
   String _storageLocation = 'music';
   String _audioSource = 'auto';
   bool _hasMicPermission = true;
@@ -982,7 +983,13 @@ class _CallingSettingsSubPageState extends State<_CallingSettingsSubPage>
   Future<void> _loadAutoRecordStatus() async {
     try {
       final val = await CallerIdService.isAutoRecordEnabled();
-      if (mounted) setState(() => _autoRecord = val);
+      final speakerVal = await CallerIdService.isAutoSpeakerRecordingEnabled();
+      if (mounted) {
+        setState(() {
+          _autoRecord = val;
+          _autoSpeakerRecording = speakerVal;
+        });
+      }
     } catch (_) {}
   }
 
@@ -1012,12 +1019,16 @@ class _CallingSettingsSubPageState extends State<_CallingSettingsSubPage>
 
   String _audioSourceSubtitle(String src) {
     switch (src) {
+      case 'voice_call':
+        return 'Voice Call (Two-Way if OEM supported)';
+      case 'unprocessed':
+        return 'Unprocessed Mic (No Echo Cancel)';
+      case 'camcorder':
+        return 'Camcorder (Top Mic near Earpiece)';
       case 'voice_recognition':
         return 'Voice Recognition (Best with Audio Helper)';
       case 'mic':
         return 'Microphone';
-      case 'voice_call':
-        return 'Voice Call (Device-dependent)';
       case 'voice_communication':
         return 'Voice Communication';
       case 'auto':
@@ -1026,7 +1037,7 @@ class _CallingSettingsSubPageState extends State<_CallingSettingsSubPage>
         if (cached.isNotEmpty) {
           return 'Auto (Verified: $cached)';
         }
-        return 'Auto (Smart Silence Detection)';
+        return 'Auto (Tries Voice Call ➔ Mic)';
     }
   }
 
@@ -1035,7 +1046,22 @@ class _CallingSettingsSubPageState extends State<_CallingSettingsSubPage>
       (
         key: 'auto',
         title: 'Auto (Recommended)',
-        subtitle: 'Automatically tests & skips silent sources on your phone',
+        subtitle: 'Tests Voice Call first, then skips silent sources automatically',
+      ),
+      (
+        key: 'voice_call',
+        title: 'Voice Call (Two-Way Mix)',
+        subtitle: 'Records both sides digitally on supported OEM devices',
+      ),
+      (
+        key: 'unprocessed',
+        title: 'Unprocessed Raw Mic (Recommended Fallback)',
+        subtitle: 'Disables echo cancellation so earpiece voice stays clearer',
+      ),
+      (
+        key: 'camcorder',
+        title: 'Camcorder (Top Earpiece Mic)',
+        subtitle: 'Uses the top microphone physically closest to the earpiece',
       ),
       (
         key: 'voice_recognition',
@@ -1046,11 +1072,6 @@ class _CallingSettingsSubPageState extends State<_CallingSettingsSubPage>
         key: 'mic',
         title: 'Microphone',
         subtitle: 'Standard hardware microphone capture',
-      ),
-      (
-        key: 'voice_call',
-        title: 'Voice Call (Hardware Mix)',
-        subtitle: 'Supported only on select OEM devices',
       ),
       (
         key: 'voice_communication',
@@ -1437,6 +1458,26 @@ class _CallingSettingsSubPageState extends State<_CallingSettingsSubPage>
                   indent: 56,
                   color: theme.colorScheme.outlineVariant,
                 ),
+                SwitchListTile(
+                  secondary: Icon(
+                    Icons.volume_up_rounded,
+                    color: _autoSpeakerRecording ? theme.colorScheme.primary : null,
+                  ),
+                  title: const Text('Auto-Speakerphone for Two-Way Audio'),
+                  subtitle: const Text(
+                    'Turn on speaker when recording so both callers are clearly captured if OS blocks internal call audio',
+                  ),
+                  value: _autoSpeakerRecording,
+                  onChanged: (val) async {
+                    setState(() => _autoSpeakerRecording = val);
+                    await CallerIdService.setAutoSpeakerRecordingEnabled(val);
+                  },
+                ),
+                Divider(
+                  height: 1,
+                  indent: 56,
+                  color: theme.colorScheme.outlineVariant,
+                ),
                 ListTile(
                   leading: const Icon(Icons.folder_outlined),
                   title: const Text('Recording Storage Location'),
@@ -1462,7 +1503,10 @@ class _CallingSettingsSubPageState extends State<_CallingSettingsSubPage>
                     title: const Text('Last Recording Status'),
                     subtitle: Text(
                       (_diagnostics['lastHadSound'] == true)
-                          ? 'Audio captured via ${_diagnostics['lastSourceName']}'
+                          ? (_diagnostics['voiceCallBlocked'] == true &&
+                                  _diagnostics['lastSourceName'] != 'Voice Call'
+                              ? 'Mic captured via ${_diagnostics['lastSourceName']} (OS blocked internal line — enable Auto-Speakerphone or Call Audio Helper for other caller)'
+                              : 'Audio captured via ${_diagnostics['lastSourceName']}')
                           : (_diagnostics['lastWasSilenced'] == true
                               ? 'Blocked by OS (${_diagnostics['lastSourceName']}) — enable Call Audio Helper above'
                               : 'No sound detected via ${_diagnostics['lastSourceName']}'),

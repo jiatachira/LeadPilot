@@ -319,6 +319,24 @@ class CallerIdService {
     } catch (_) {}
   }
 
+  static Future<bool> isAutoSpeakerRecordingEnabled() async {
+    try {
+      return await channel.invokeMethod<bool>('isAutoSpeakerRecordingEnabled') ?? false;
+    } on MissingPluginException {
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> setAutoSpeakerRecordingEnabled(bool enabled) async {
+    try {
+      await channel.invokeMethod('setAutoSpeakerRecordingEnabled', {'enabled': enabled});
+    } on MissingPluginException {
+      // tests
+    } catch (_) {}
+  }
+
   static Future<String> getRecordingStorageLocation() async {
     try {
       return await channel.invokeMethod<String>('getRecordingStorageLocation') ?? 'music';

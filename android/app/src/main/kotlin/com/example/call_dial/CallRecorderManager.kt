@@ -24,9 +24,11 @@ object CallRecorderManager {
     private const val TAG = "CallRecorderManager"
     private const val PREFS_NAME = "leadpilot_caller_id_prefs"
     private const val KEY_AUTO_RECORD = "auto_record_calls"
+    private const val KEY_AUTO_SPEAKER_RECORDING = "auto_speaker_during_recording"
     private const val KEY_STORAGE_LOCATION = "recording_storage_location"
     private const val KEY_AUDIO_SOURCE_PREF = "recording_audio_source"
-    private const val KEY_WORKING_AUDIO_SOURCE = "working_audio_source"
+    private const val KEY_WORKING_AUDIO_SOURCE = "working_audio_source_v2"
+    private const val KEY_VOICE_CALL_BLOCKED = "voice_call_blocked_by_os"
     private const val KEY_LAST_SOURCE_NAME = "last_recording_source_name"
     private const val KEY_LAST_HAD_SOUND = "last_recording_has_sound"
     private const val KEY_LAST_WAS_SILENCED = "last_recording_silenced"
@@ -41,6 +43,8 @@ object CallRecorderManager {
     const val SOURCE_MIC = "mic"
     const val SOURCE_VOICE_CALL = "voice_call"
     const val SOURCE_VOICE_COMMUNICATION = "voice_communication"
+    const val SOURCE_UNPROCESSED = "unprocessed"
+    const val SOURCE_CAMCORDER = "camcorder"
 
     private val lock = Any()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -82,6 +86,18 @@ object CallRecorderManager {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_AUTO_RECORD, enabled)
+            .apply()
+    }
+
+    fun isAutoSpeakerRecordingEnabled(context: Context): Boolean {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_AUTO_SPEAKER_RECORDING, false)
+    }
+
+    fun setAutoSpeakerRecordingEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_AUTO_SPEAKER_RECORDING, enabled)
             .apply()
     }
 
@@ -129,7 +145,8 @@ object CallRecorderManager {
             "cachedSourceName" to if (cachedSource >= 0) sourceName(cachedSource) else "",
             "lastSourceName" to lastSourceName,
             "lastHadSound" to lastHadSound,
-            "lastWasSilenced" to lastWasSilenced
+            "lastWasSilenced" to lastWasSilenced,
+            "voiceCallBlocked" to prefs.getBoolean(KEY_VOICE_CALL_BLOCKED, false)
         )
     }
 
@@ -203,6 +220,12 @@ object CallRecorderManager {
             SOURCE_MIC -> addUnique(MediaRecorder.AudioSource.MIC)
             SOURCE_VOICE_CALL -> addUnique(MediaRecorder.AudioSource.VOICE_CALL)
             SOURCE_VOICE_COMMUNICATION -> addUnique(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
+            SOURCE_CAMCORDER -> addUnique(MediaRecorder.AudioSource.CAMCORDER)
+            SOURCE_UNPROCESSED -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    addUnique(MediaRecorder.AudioSource.UNPROCESSED)
+                }
+            }
             else -> {
                 val cached = prefs.getInt(KEY_WORKING_AUDIO_SOURCE, -1)
                 if (cached >= 0) {
@@ -211,15 +234,23 @@ object CallRecorderManager {
             }
         }
 
-        // Accessibility Service specifically unlocks VOICE_RECOGNITION on Android 10-15
-        addUnique(MediaRecorder.AudioSource.VOICE_RECOGNITION)
-        addUnique(MediaRecorder.AudioSource.MIC)
+        // Priority for Auto:
+        // 1. VOICE_CALL: digital both-sides capture on OEMs that allow it (auto-skips within 1.4s if blocked by OS!)
+        // 2. VOICE_RECOGNITION: when Call Audio Helper Accessibility is active (Android 10-15 concurrent policy)
+        // 3. UNPROCESSED (API 24+): raw mic audio WITHOUT AEC erasing the remote earpiece sound
+        // 4. CAMCORDER: top microphone physically closest to the earpiece speaker
+        // 5. MIC / VOICE_COMMUNICATION: final fallbacks
         addUnique(MediaRecorder.AudioSource.VOICE_CALL)
-        addUnique(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
+        if (CallRecordingAccessibilityService.isEnabled(context)) {
+            addUnique(MediaRecorder.AudioSource.VOICE_RECOGNITION)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             addUnique(MediaRecorder.AudioSource.UNPROCESSED)
         }
         addUnique(MediaRecorder.AudioSource.CAMCORDER)
+        addUnique(MediaRecorder.AudioSource.VOICE_RECOGNITION)
+        addUnique(MediaRecorder.AudioSource.MIC)
+        addUnique(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
         return ordered
     }
 
@@ -363,6 +394,12 @@ object CallRecorderManager {
 
             // Once real non-silenced audio is verified, cache this AudioSource for future calls
             if (probePeakAmplitude > 0 && !osSilenced) {
+                if (currentSource == MediaRecorder.AudioSource.VOICE_CALL) {
+                    ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        .edit()
+                        .putBoolean(KEY_VOICE_CALL_BLOCKED, false)
+                        .apply()
+                }
                 if (getRecordingAudioSourcePref(ctx) == SOURCE_AUTO) {
                     ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                         .edit()
@@ -376,9 +413,16 @@ object CallRecorderManager {
                 return
             }
 
-            // If after ~1.75s (step >= 5) OR OS explicitly flagged isClientSilenced, rotate source!
-            val shouldRotate = osSilenced || (step >= 5 && probePeakAmplitude == 0)
+            // If after ~1.4s (step >= 4 for VOICE_CALL) or ~1.75s (step >= 5) OR OS flagged isClientSilenced, rotate!
+            val thresholdStep = if (currentSource == MediaRecorder.AudioSource.VOICE_CALL) 4 else 5
+            val shouldRotate = osSilenced || (step >= thresholdStep && probePeakAmplitude == 0)
             if (shouldRotate && candidateIndex + 1 < candidateSources.size) {
+                if (currentSource == MediaRecorder.AudioSource.VOICE_CALL) {
+                    ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        .edit()
+                        .putBoolean(KEY_VOICE_CALL_BLOCKED, true)
+                        .apply()
+                }
                 Log.w(
                     TAG,
                     "Source ${sourceName(currentSource)} yielded silence (amp=$probePeakAmplitude, osSilenced=$osSilenced). Switching to next source..."
@@ -635,7 +679,7 @@ object CallRecorderManager {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
                     try {
                         val enhancer = LoudnessEnhancer(audioSessionId)
-                        enhancer.setTargetGain(1500) // +15 dB boost for soft earpiece call audio
+                        enhancer.setTargetGain(2200) // +22 dB dynamic boost for quiet earpiece/remote audio
                         enhancer.enabled = true
                         loudnessEnhancer = enhancer
                     } catch (_: Exception) {}

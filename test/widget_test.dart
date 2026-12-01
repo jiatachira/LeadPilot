@@ -3785,7 +3785,7 @@ void main() {
       await tester.tap(checkBtn);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('LeadPilot is up to date (v1.32.8).'), findsOneWidget);
+      expect(find.text('LeadPilot is up to date (v1.32.9).'), findsOneWidget);
 
       // Toggle Auto-check
       final switchFinder = find.byKey(const Key('auto_check_updates_switch'));
@@ -4436,9 +4436,9 @@ void main() {
   });
 
   test(
-    'Clean Architecture: exports all modular components and version is 1.32.8',
+    'Clean Architecture: exports all modular components and version is 1.32.9',
     () {
-      expect(kAppVersion, '1.32.8');
+      expect(kAppVersion, '1.32.9');
       final store = MemoryAppSettingsStore();
       expect(store, isNotNull);
       const student = Student(name: 'Enterprise Lead', phone: '0771234567');
@@ -5297,11 +5297,19 @@ void main() {
       final binding =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       String audioSource = 'auto';
+      bool autoSpeaker = false;
       binding.setMockMethodCallHandler(
         const MethodChannel('com.example.call_dial/caller_id'),
         (call) async {
           if (call.method == 'hasMicrophonePermission') return true;
           if (call.method == 'isCallRecordingHelperEnabled') return true;
+          if (call.method == 'isAutoSpeakerRecordingEnabled') {
+            return autoSpeaker;
+          }
+          if (call.method == 'setAutoSpeakerRecordingEnabled') {
+            autoSpeaker = call.arguments['enabled'] as bool? ?? false;
+            return null;
+          }
           if (call.method == 'getRecordingAudioSource') return audioSource;
           if (call.method == 'setRecordingAudioSource') {
             audioSource = call.arguments['source'] as String? ?? 'auto';
@@ -5315,6 +5323,7 @@ void main() {
               'lastSourceName': 'Voice Recognition',
               'lastHadSound': true,
               'lastWasSilenced': false,
+              'voiceCallBlocked': false,
             };
           }
           return null;
@@ -5329,11 +5338,14 @@ void main() {
 
       expect(await CallerIdService.hasMicrophonePermission(), isTrue);
       expect(await CallerIdService.isCallRecordingHelperEnabled(), isTrue);
+      expect(await CallerIdService.isAutoSpeakerRecordingEnabled(), isFalse);
+      await CallerIdService.setAutoSpeakerRecordingEnabled(true);
+      expect(await CallerIdService.isAutoSpeakerRecordingEnabled(), isTrue);
       expect(await CallerIdService.getRecordingAudioSource(), 'auto');
-      await CallerIdService.setRecordingAudioSource('voice_recognition');
+      await CallerIdService.setRecordingAudioSource('unprocessed');
       expect(
         await CallerIdService.getRecordingAudioSource(),
-        'voice_recognition',
+        'unprocessed',
       );
       final diag = await CallerIdService.getRecordingDiagnostics();
       expect(diag['lastHadSound'], isTrue);
