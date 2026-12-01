@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_call_recording_service_label">LeadPilot Call Audio Helper</string>
+    <string name="accessibility_call_recording_desc">Allows LeadPilot to capture clear call audio during phone calls on Android 10 and above without reading screen content.</string>
+</resources>

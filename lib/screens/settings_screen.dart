@@ -944,18 +944,39 @@ class _CallingSettingsSubPage extends StatefulWidget {
       _CallingSettingsSubPageState();
 }
 
-class _CallingSettingsSubPageState extends State<_CallingSettingsSubPage> {
+class _CallingSettingsSubPageState extends State<_CallingSettingsSubPage>
+    with WidgetsBindingObserver {
   late bool _directCalling = widget.directCalling;
   bool? _isDefaultDialer;
   bool _autoRecord = false;
   String _storageLocation = 'music';
+  String _audioSource = 'auto';
+  bool _hasMicPermission = true;
+  bool _isHelperEnabled = false;
+  Map<String, dynamic> _diagnostics = const {};
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _refreshDefaultDialerStatus();
     _loadAutoRecordStatus();
     _loadStorageLocation();
+    _loadRecordingSetupState();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshDefaultDialerStatus();
+      _loadRecordingSetupState();
+    }
   }
 
   Future<void> _loadAutoRecordStatus() async {
@@ -970,6 +991,145 @@ class _CallingSettingsSubPageState extends State<_CallingSettingsSubPage> {
       final loc = await CallerIdService.getRecordingStorageLocation();
       if (mounted) setState(() => _storageLocation = loc);
     } catch (_) {}
+  }
+
+  Future<void> _loadRecordingSetupState() async {
+    try {
+      final mic = await CallerIdService.hasMicrophonePermission();
+      final helper = await CallerIdService.isCallRecordingHelperEnabled();
+      final src = await CallerIdService.getRecordingAudioSource();
+      final diag = await CallerIdService.getRecordingDiagnostics();
+      if (mounted) {
+        setState(() {
+          _hasMicPermission = mic;
+          _isHelperEnabled = helper;
+          _audioSource = src;
+          _diagnostics = diag;
+        });
+      }
+    } catch (_) {}
+  }
+
+  String _audioSourceSubtitle(String src) {
+    switch (src) {
+      case 'voice_recognition':
+        return 'Voice Recognition (Best with Audio Helper)';
+      case 'mic':
+        return 'Microphone';
+      case 'voice_call':
+        return 'Voice Call (Device-dependent)';
+      case 'voice_communication':
+        return 'Voice Communication';
+      case 'auto':
+      default:
+        final cached = _diagnostics['cachedSourceName'] as String? ?? '';
+        if (cached.isNotEmpty) {
+          return 'Auto (Verified: $cached)';
+        }
+        return 'Auto (Smart Silence Detection)';
+    }
+  }
+
+  Future<void> _showAudioSourcePicker() async {
+    final options = <({String key, String title, String subtitle})>[
+      (
+        key: 'auto',
+        title: 'Auto (Recommended)',
+        subtitle: 'Automatically tests & skips silent sources on your phone',
+      ),
+      (
+        key: 'voice_recognition',
+        title: 'Voice Recognition',
+        subtitle: 'Best for Android 10–15 when Audio Helper is enabled',
+      ),
+      (
+        key: 'mic',
+        title: 'Microphone',
+        subtitle: 'Standard hardware microphone capture',
+      ),
+      (
+        key: 'voice_call',
+        title: 'Voice Call (Hardware Mix)',
+        subtitle: 'Supported only on select OEM devices',
+      ),
+      (
+        key: 'voice_communication',
+        title: 'Voice Communication',
+        subtitle: 'Alternative VoIP/voice channel on some phones',
+      ),
+    ];
+
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                child: Text(
+                  'Recording Audio Source',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+              ),
+              const SizedBox(height: 4),
+              for (final opt in options)
+                ListTile(
+                  leading: Icon(
+                    _audioSource == opt.key
+                        ? Icons.radio_button_checked_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    color: _audioSource == opt.key
+                        ? Theme.of(context).colorScheme.primary
+                        : null,
+                  ),
+                  title: Text(opt.title),
+                  subtitle: Text(opt.subtitle),
+                  onTap: () => Navigator.pop(ctx, opt.key),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (selected != null && selected != _audioSource) {
+      setState(() => _audioSource = selected);
+      await CallerIdService.setRecordingAudioSource(selected);
+      await _loadRecordingSetupState();
+    }
+  }
+
+  Future<void> _openAudioHelperGuide() async {
+    final proceed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Call Audio Helper (Android 10+)'),
+        content: const Text(
+          'Modern Android versions mute normal call recording during cellular calls unless an Accessibility Audio Helper is enabled.\n\n'
+          'Enabling "LeadPilot Call Audio Helper" unlocks clear audio capture during calls. It does NOT read or collect any screen content.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Open Settings'),
+          ),
+        ],
+      ),
+    );
+    if (proceed == true) {
+      await CallerIdService.openCallRecordingHelperSettings();
+    }
   }
 
   String _storageLocationSubtitle(String loc) {
@@ -1198,9 +1358,79 @@ class _CallingSettingsSubPageState extends State<_CallingSettingsSubPage> {
                   ),
                   value: _autoRecord,
                   onChanged: (val) async {
+                    final messenger = ScaffoldMessenger.of(context);
+                    if (val && !_hasMicPermission) {
+                      final granted = await CallerIdService.requestMicrophonePermission();
+                      if (!mounted) return;
+                      setState(() => _hasMicPermission = granted);
+                      if (!granted) {
+                        messenger.showSnackBar(
+                          const SnackBar(
+                            content: Text('Microphone permission is required for call recording'),
+                          ),
+                        );
+                        return;
+                      }
+                    }
+                    if (!mounted) return;
                     setState(() => _autoRecord = val);
                     await CallerIdService.setAutoRecordEnabled(val);
                   },
+                ),
+                if (!_hasMicPermission) ...[
+                  Divider(
+                    height: 1,
+                    indent: 56,
+                    color: theme.colorScheme.outlineVariant,
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.mic_off_rounded, color: Colors.orange),
+                    title: const Text('Microphone Permission Required'),
+                    subtitle: const Text('Tap to grant microphone access for recording'),
+                    trailing: FilledButton.tonal(
+                      onPressed: () async {
+                        final ok = await CallerIdService.requestMicrophonePermission();
+                        if (mounted) setState(() => _hasMicPermission = ok);
+                      },
+                      child: const Text('Allow'),
+                    ),
+                  ),
+                ],
+                Divider(
+                  height: 1,
+                  indent: 56,
+                  color: theme.colorScheme.outlineVariant,
+                ),
+                ListTile(
+                  leading: Icon(
+                    Icons.hearing_rounded,
+                    color: _isHelperEnabled ? theme.colorScheme.primary : Colors.orange,
+                  ),
+                  title: const Text('Call Audio Helper (Android 10+)'),
+                  subtitle: Text(
+                    _isHelperEnabled
+                        ? 'Active • Prevents Android from muting call audio'
+                        : 'Recommended • Fix silent recordings on Android 10–15',
+                  ),
+                  trailing: _isHelperEnabled
+                      ? Icon(Icons.check_circle_rounded, color: theme.colorScheme.primary)
+                      : FilledButton.tonal(
+                          onPressed: _openAudioHelperGuide,
+                          child: const Text('Enable'),
+                        ),
+                  onTap: _openAudioHelperGuide,
+                ),
+                Divider(
+                  height: 1,
+                  indent: 56,
+                  color: theme.colorScheme.outlineVariant,
+                ),
+                ListTile(
+                  leading: const Icon(Icons.settings_voice_rounded),
+                  title: const Text('Recording Audio Source'),
+                  subtitle: Text(_audioSourceSubtitle(_audioSource)),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: _showAudioSourcePicker,
                 ),
                 Divider(
                   height: 1,
@@ -1214,6 +1444,31 @@ class _CallingSettingsSubPageState extends State<_CallingSettingsSubPage> {
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: _showStorageLocationPicker,
                 ),
+                if ((_diagnostics['lastSourceName'] as String? ?? '').isNotEmpty) ...[
+                  Divider(
+                    height: 1,
+                    indent: 56,
+                    color: theme.colorScheme.outlineVariant,
+                  ),
+                  ListTile(
+                    leading: Icon(
+                      (_diagnostics['lastHadSound'] == true)
+                          ? Icons.graphic_eq_rounded
+                          : Icons.volume_off_rounded,
+                      color: (_diagnostics['lastHadSound'] == true)
+                          ? Colors.green
+                          : Colors.orange,
+                    ),
+                    title: const Text('Last Recording Status'),
+                    subtitle: Text(
+                      (_diagnostics['lastHadSound'] == true)
+                          ? 'Audio captured via ${_diagnostics['lastSourceName']}'
+                          : (_diagnostics['lastWasSilenced'] == true
+                              ? 'Blocked by OS (${_diagnostics['lastSourceName']}) — enable Call Audio Helper above'
+                              : 'No sound detected via ${_diagnostics['lastSourceName']}'),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

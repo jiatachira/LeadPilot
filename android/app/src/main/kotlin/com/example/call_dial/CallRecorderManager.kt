@@ -1,15 +1,20 @@
 package com.example.call_dial
 
 import android.Manifest
+import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.MediaRecorder
-import android.net.Uri
+import android.media.MediaScannerConnection
+import android.media.audiofx.LoudnessEnhancer
 import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
 import android.util.Log
 import androidx.core.content.ContextCompat
 import java.io.File
@@ -20,15 +25,40 @@ object CallRecorderManager {
     private const val PREFS_NAME = "leadpilot_caller_id_prefs"
     private const val KEY_AUTO_RECORD = "auto_record_calls"
     private const val KEY_STORAGE_LOCATION = "recording_storage_location"
+    private const val KEY_AUDIO_SOURCE_PREF = "recording_audio_source"
+    private const val KEY_WORKING_AUDIO_SOURCE = "working_audio_source"
+    private const val KEY_LAST_SOURCE_NAME = "last_recording_source_name"
+    private const val KEY_LAST_HAD_SOUND = "last_recording_has_sound"
+    private const val KEY_LAST_WAS_SILENCED = "last_recording_silenced"
     private const val RECORDINGS_DIR = "CallRecordings"
 
     const val LOCATION_MUSIC = "music"
     const val LOCATION_DOCUMENTS = "documents"
     const val LOCATION_APP_INTERNAL = "internal"
 
+    const val SOURCE_AUTO = "auto"
+    const val SOURCE_VOICE_RECOGNITION = "voice_recognition"
+    const val SOURCE_MIC = "mic"
+    const val SOURCE_VOICE_CALL = "voice_call"
+    const val SOURCE_VOICE_COMMUNICATION = "voice_communication"
+
+    private val lock = Any()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
     private var recorder: MediaRecorder? = null
     private var currentFile: File? = null
     private var appContext: Context? = null
+    private var activePhone: String = ""
+    private var activeTimestamp: Long = 0L
+    private var activeRecordingDir: File? = null
+    private var candidateSources: List<Int> = emptyList()
+    private var candidateIndex: Int = 0
+    private var currentSource: Int = -1
+    private var probeGeneration: Long = 0L
+    private var probePeakAmplitude: Int = 0
+    private var overallPeakAmplitude: Int = 0
+    private var detectedSilencedByOs: Boolean = false
+
     @Volatile
     var isRecording: Boolean = false
         private set
@@ -38,6 +68,7 @@ object CallRecorderManager {
 
     private var player: MediaPlayer? = null
     private var activeFis: FileInputStream? = null
+    private var loudnessEnhancer: LoudnessEnhancer? = null
     @Volatile
     var playingPath: String? = null
         private set
@@ -66,6 +97,59 @@ object CallRecorderManager {
             .apply()
     }
 
+    fun getRecordingAudioSourcePref(context: Context): String {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_AUDIO_SOURCE_PREF, SOURCE_AUTO) ?: SOURCE_AUTO
+    }
+
+    fun setRecordingAudioSourcePref(context: Context, sourceKey: String) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_AUDIO_SOURCE_PREF, sourceKey)
+            .remove(KEY_WORKING_AUDIO_SOURCE)
+            .apply()
+    }
+
+    fun getDiagnostics(context: Context): Map<String, Any> {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val hasMic = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        val helperEnabled = CallRecordingAccessibilityService.isEnabled(context)
+        val audioSourcePref = getRecordingAudioSourcePref(context)
+        val cachedSource = prefs.getInt(KEY_WORKING_AUDIO_SOURCE, -1)
+        val lastSourceName = prefs.getString(KEY_LAST_SOURCE_NAME, "") ?: ""
+        val lastHadSound = prefs.getBoolean(KEY_LAST_HAD_SOUND, false)
+        val lastWasSilenced = prefs.getBoolean(KEY_LAST_WAS_SILENCED, false)
+        return mapOf(
+            "hasMicPermission" to hasMic,
+            "isHelperEnabled" to helperEnabled,
+            "audioSource" to audioSourcePref,
+            "cachedSourceName" to if (cachedSource >= 0) sourceName(cachedSource) else "",
+            "lastSourceName" to lastSourceName,
+            "lastHadSound" to lastHadSound,
+            "lastWasSilenced" to lastWasSilenced
+        )
+    }
+
+    fun sourceName(source: Int): String {
+        return when (source) {
+            MediaRecorder.AudioSource.VOICE_CALL -> "Voice Call"
+            MediaRecorder.AudioSource.VOICE_RECOGNITION -> "Voice Recognition"
+            MediaRecorder.AudioSource.MIC -> "Microphone"
+            MediaRecorder.AudioSource.VOICE_COMMUNICATION -> "Voice Communication"
+            MediaRecorder.AudioSource.CAMCORDER -> "Camcorder Mic"
+            else -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+                source == MediaRecorder.AudioSource.UNPROCESSED
+            ) {
+                "Unprocessed Mic"
+            } else {
+                "Source $source"
+            }
+        }
+    }
+
     fun getRecordingsDir(context: Context): File {
         val location = getRecordingStorageLocation(context)
         val dir = try {
@@ -78,7 +162,7 @@ object CallRecorderManager {
                     val base = context.getExternalFilesDir(null) ?: context.filesDir
                     File(base, RECORDINGS_DIR)
                 }
-                else -> { // LOCATION_MUSIC (Default)
+                else -> {
                     val musicDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC)
                     File(musicDir, "LeadPilotRecordings")
                 }
@@ -105,49 +189,102 @@ object CallRecorderManager {
         return dir
     }
 
-    fun startRecording(context: Context, phone: String): Boolean {
-        if (isRecording) return true
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            Log.w(TAG, "RECORD_AUDIO permission not granted")
-            return false
+    private fun buildSourceCandidates(context: Context): List<Int> {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val selected = getRecordingAudioSourcePref(context)
+        val ordered = mutableListOf<Int>()
+
+        fun addUnique(src: Int) {
+            if (!ordered.contains(src)) ordered.add(src)
         }
 
-        appContext = context.applicationContext
-        val sanitizedPhone = phone.replace(Regex("[^0-9+]"), "").ifBlank { "unknown" }
-        val timestamp = System.currentTimeMillis()
-
-        // Always record to app-private external files dir first to avoid scoped storage permission issues
-        val recordingDir = try {
-            val dir = File(context.getExternalFilesDir(null) ?: context.filesDir, RECORDINGS_DIR)
-            if (!dir.exists()) dir.mkdirs()
-            dir
-        } catch (_: Exception) {
-            val dir = File(context.filesDir, RECORDINGS_DIR)
-            if (!dir.exists()) dir.mkdirs()
-            dir
+        when (selected) {
+            SOURCE_VOICE_RECOGNITION -> addUnique(MediaRecorder.AudioSource.VOICE_RECOGNITION)
+            SOURCE_MIC -> addUnique(MediaRecorder.AudioSource.MIC)
+            SOURCE_VOICE_CALL -> addUnique(MediaRecorder.AudioSource.VOICE_CALL)
+            SOURCE_VOICE_COMMUNICATION -> addUnique(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
+            else -> {
+                val cached = prefs.getInt(KEY_WORKING_AUDIO_SOURCE, -1)
+                if (cached >= 0) {
+                    addUnique(cached)
+                }
+            }
         }
-        val outFile = File(recordingDir, "call_${sanitizedPhone}_$timestamp.m4a")
 
-        // Priority order of audio sources:
-        // 1. VOICE_CALL: Best source on OEM devices (Xiaomi, Samsung, Transsion, etc.) - records both sides digitally.
-        // 2. VOICE_RECOGNITION: High-gain voice processing without AEC cancellation.
-        // 3. MIC: Standard hardware microphone.
-        // 4. UNPROCESSED (Android 7+): Raw microphone audio.
-        // 5. CAMCORDER: Secondary microphone.
-        // NOTE: VOICE_COMMUNICATION is intentionally omitted because it is designed for VoIP and
-        // Android OS mutes it with silence during active cellular calls.
-        val sources = mutableListOf<Int>()
-        sources.add(MediaRecorder.AudioSource.VOICE_CALL)
-        sources.add(MediaRecorder.AudioSource.VOICE_RECOGNITION)
-        sources.add(MediaRecorder.AudioSource.MIC)
+        // Accessibility Service specifically unlocks VOICE_RECOGNITION on Android 10-15
+        addUnique(MediaRecorder.AudioSource.VOICE_RECOGNITION)
+        addUnique(MediaRecorder.AudioSource.MIC)
+        addUnique(MediaRecorder.AudioSource.VOICE_CALL)
+        addUnique(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            sources.add(MediaRecorder.AudioSource.UNPROCESSED)
+            addUnique(MediaRecorder.AudioSource.UNPROCESSED)
         }
-        sources.add(MediaRecorder.AudioSource.CAMCORDER)
+        addUnique(MediaRecorder.AudioSource.CAMCORDER)
+        return ordered
+    }
 
-        for (source in sources) {
+    fun startRecording(context: Context, phone: String): Boolean {
+        synchronized(lock) {
+            if (isRecording) return true
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                Log.w(TAG, "RECORD_AUDIO permission not granted")
+                return false
+            }
+
+            appContext = context.applicationContext
+            activePhone = phone.replace(Regex("[^0-9+]"), "").ifBlank { "unknown" }
+            activeTimestamp = System.currentTimeMillis()
+            activeRecordingDir = try {
+                val dir = File(context.getExternalFilesDir(null) ?: context.filesDir, RECORDINGS_DIR)
+                if (!dir.exists()) dir.mkdirs()
+                dir
+            } catch (_: Exception) {
+                val dir = File(context.filesDir, RECORDINGS_DIR)
+                if (!dir.exists()) dir.mkdirs()
+                dir
+            }
+
+            candidateSources = buildSourceCandidates(context)
+            candidateIndex = 0
+            overallPeakAmplitude = 0
+            detectedSilencedByOs = false
+
+            return startNextCandidateLocked(context.applicationContext)
+        }
+    }
+
+    private fun startNextCandidateLocked(context: Context): Boolean {
+        val dir = activeRecordingDir ?: return false
+        while (candidateIndex < candidateSources.size) {
+            val source = candidateSources[candidateIndex]
+            val outFile = File(dir, "call_${activePhone}_${activeTimestamp}.m4a")
+            if (tryStartRecorderForSourceLocked(context, source, outFile)) {
+                currentSource = source
+                probePeakAmplitude = 0
+                detectedSilencedByOs = false
+                probeGeneration++
+                val gen = probeGeneration
+                scheduleProbeCheck(gen, step = 1)
+                return true
+            }
+            candidateIndex++
+        }
+
+        isRecording = false
+        currentFile = null
+        recordingStartedAtMs = 0L
+        currentSource = -1
+        return false
+    }
+
+    private fun tryStartRecorderForSourceLocked(context: Context, source: Int, outFile: File): Boolean {
+        val configs = listOf(Pair(128000, 44100), Pair(64000, 16000))
+        for ((bitRate, sampleRate) in configs) {
             var mr: MediaRecorder? = null
             try {
+                if (outFile.exists()) {
+                    outFile.delete()
+                }
                 mr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     MediaRecorder(context)
                 } else {
@@ -157,15 +294,8 @@ object CallRecorderManager {
                 mr.setAudioSource(source)
                 mr.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
                 mr.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                try {
-                    mr.setAudioEncodingBitRate(128000)
-                    mr.setAudioSamplingRate(44100)
-                } catch (_: Exception) {
-                    try {
-                        mr.setAudioEncodingBitRate(64000)
-                        mr.setAudioSamplingRate(16000)
-                    } catch (_: Exception) {}
-                }
+                mr.setAudioEncodingBitRate(bitRate)
+                mr.setAudioSamplingRate(sampleRate)
                 mr.setOutputFile(outFile.absolutePath)
                 mr.prepare()
                 mr.start()
@@ -173,11 +303,13 @@ object CallRecorderManager {
                 recorder = mr
                 currentFile = outFile
                 isRecording = true
-                recordingStartedAtMs = System.currentTimeMillis()
-                Log.d(TAG, "Started call recording with source=$source at ${outFile.absolutePath}")
+                if (recordingStartedAtMs == 0L) {
+                    recordingStartedAtMs = System.currentTimeMillis()
+                }
+                Log.d(TAG, "Started call recording with source=${sourceName(source)} ($sampleRate Hz) at ${outFile.absolutePath}")
                 return true
             } catch (e: Exception) {
-                Log.w(TAG, "AudioSource $source failed: ${e.message}")
+                Log.w(TAG, "AudioSource ${sourceName(source)} ($sampleRate Hz) failed: ${e.message}")
                 try {
                     mr?.reset()
                     mr?.release()
@@ -187,17 +319,87 @@ object CallRecorderManager {
                 }
             }
         }
-
-        isRecording = false
-        currentFile = null
-        recordingStartedAtMs = 0L
         return false
     }
 
-    fun stopRecording(context: Context? = null): String? {
-        if (!isRecording) return null
-        val savedFile = currentFile
-        val savedPath = savedFile?.absolutePath
+    private fun scheduleProbeCheck(generation: Long, step: Int) {
+        mainHandler.postDelayed({
+            onProbeTick(generation, step)
+        }, 350L)
+    }
+
+    private fun onProbeTick(generation: Long, step: Int) {
+        synchronized(lock) {
+            if (!isRecording || generation != probeGeneration) return
+            val mr = recorder ?: return
+            val ctx = appContext ?: return
+
+            // Measure instantaneous amplitude peak
+            val amp = try {
+                mr.maxAmplitude
+            } catch (_: Exception) {
+                0
+            }
+            if (amp > probePeakAmplitude) probePeakAmplitude = amp
+            if (amp > overallPeakAmplitude) overallPeakAmplitude = amp
+
+            // Check Android 10+ AudioRecordingConfiguration to detect OS-enforced silence
+            var osSilenced = false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                try {
+                    val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                    val configs = am?.activeRecordingConfigurations ?: emptyList()
+                    for (cfg in configs) {
+                        if (cfg.clientAudioSource == currentSource && cfg.isClientSilenced) {
+                            osSilenced = true
+                            break
+                        }
+                    }
+                } catch (_: Exception) {}
+            }
+            if (osSilenced) {
+                detectedSilencedByOs = true
+            }
+
+            // Once real non-silenced audio is verified, cache this AudioSource for future calls
+            if (probePeakAmplitude > 0 && !osSilenced) {
+                if (getRecordingAudioSourcePref(ctx) == SOURCE_AUTO) {
+                    ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        .edit()
+                        .putInt(KEY_WORKING_AUDIO_SOURCE, currentSource)
+                        .apply()
+                }
+                // Keep lightweight monitoring every 1s to track overall audio presence
+                if (step < 15) {
+                    mainHandler.postDelayed({ onProbeTick(generation, step + 1) }, 1000L)
+                }
+                return
+            }
+
+            // If after ~1.75s (step >= 5) OR OS explicitly flagged isClientSilenced, rotate source!
+            val shouldRotate = osSilenced || (step >= 5 && probePeakAmplitude == 0)
+            if (shouldRotate && candidateIndex + 1 < candidateSources.size) {
+                Log.w(
+                    TAG,
+                    "Source ${sourceName(currentSource)} yielded silence (amp=$probePeakAmplitude, osSilenced=$osSilenced). Switching to next source..."
+                )
+                releaseCurrentRecorderLocked(deleteFile = true)
+                candidateIndex++
+                val rotated = startNextCandidateLocked(ctx)
+                if (!rotated) {
+                    Log.e(TAG, "All fallback audio sources failed after rotation.")
+                }
+                return
+            }
+
+            if (step < 15) {
+                scheduleProbeCheck(generation, step + 1)
+            }
+        }
+    }
+
+    private fun releaseCurrentRecorderLocked(deleteFile: Boolean) {
+        val fileToHandle = currentFile
         try {
             recorder?.stop()
         } catch (e: Exception) {
@@ -208,22 +410,58 @@ object CallRecorderManager {
                 recorder?.release()
             } catch (_: Exception) {}
             recorder = null
+            if (deleteFile) {
+                try {
+                    if (fileToHandle != null && fileToHandle.exists()) {
+                        fileToHandle.delete()
+                    }
+                } catch (_: Exception) {}
+            }
+        }
+    }
+
+    fun stopRecording(context: Context? = null): String? {
+        synchronized(lock) {
+            if (!isRecording) return null
+            probeGeneration++
+            val savedFile = currentFile
+            val savedPath = savedFile?.absolutePath
+            val usedSource = currentSource
+
+            // Sample one final amplitude check before stopping
+            try {
+                val amp = recorder?.maxAmplitude ?: 0
+                if (amp > overallPeakAmplitude) overallPeakAmplitude = amp
+            } catch (_: Exception) {}
+
+            releaseCurrentRecorderLocked(deleteFile = false)
+
             isRecording = false
             recordingStartedAtMs = 0L
             currentFile = null
-        }
+            currentSource = -1
 
-        if (savedPath != null && File(savedPath).exists() && File(savedPath).length() > 512) {
             val ctx = context ?: appContext
             if (ctx != null) {
-                exportRecordingToSelectedLocation(ctx, File(savedPath))
+                ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(KEY_LAST_SOURCE_NAME, if (usedSource >= 0) sourceName(usedSource) else "")
+                    .putBoolean(KEY_LAST_HAD_SOUND, overallPeakAmplitude > 0 && !detectedSilencedByOs)
+                    .putBoolean(KEY_LAST_WAS_SILENCED, detectedSilencedByOs)
+                    .apply()
             }
-            return savedPath
-        } else {
-            try {
-                if (savedPath != null) File(savedPath).delete()
-            } catch (_: Exception) {}
-            return null
+
+            if (savedPath != null && File(savedPath).exists() && File(savedPath).length() > 512) {
+                if (ctx != null) {
+                    exportRecordingToSelectedLocation(ctx, File(savedPath))
+                }
+                return savedPath
+            } else {
+                try {
+                    if (savedPath != null) File(savedPath).delete()
+                } catch (_: Exception) {}
+                return null
+            }
         }
     }
 
@@ -234,47 +472,46 @@ object CallRecorderManager {
         }
 
         try {
-            val targetDir = getRecordingsDir(context)
-            if (!targetDir.exists()) targetDir.mkdirs()
-            val targetFile = File(targetDir, sourceFile.name)
-
-            if (targetFile.absolutePath != sourceFile.absolutePath) {
-                sourceFile.copyTo(targetFile, overwrite = true)
-                Log.d(TAG, "Copied recording to target location: ${targetFile.absolutePath}")
-            }
-
-            // Also register with MediaStore so it appears in Music/Audio players
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                try {
-                    val relativePath = if (location == LOCATION_DOCUMENTS) {
-                        "Documents/LeadPilotRecordings"
-                    } else {
-                        "Music/LeadPilotRecordings"
-                    }
-                    val values = android.content.ContentValues().apply {
-                        put(android.provider.MediaStore.Audio.Media.DISPLAY_NAME, sourceFile.name)
-                        put(android.provider.MediaStore.Audio.Media.MIME_TYPE, "audio/mp4")
-                        put(android.provider.MediaStore.Audio.Media.RELATIVE_PATH, relativePath)
-                        put(android.provider.MediaStore.Audio.Media.IS_PENDING, 1)
-                    }
-                    val resolver = context.contentResolver
-                    val uri = resolver.insert(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
-                    if (uri != null) {
-                        resolver.openOutputStream(uri)?.use { out ->
-                            sourceFile.inputStream().use { inp ->
-                                inp.copyTo(out)
-                            }
+                val isDocs = location == LOCATION_DOCUMENTS
+                val relativePath = if (isDocs) {
+                    "${Environment.DIRECTORY_DOCUMENTS}/LeadPilotRecordings"
+                } else {
+                    "${Environment.DIRECTORY_MUSIC}/LeadPilotRecordings"
+                }
+                val collection = if (isDocs) {
+                    MediaStore.Files.getContentUri("external")
+                } else {
+                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                }
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, sourceFile.name)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "audio/mp4")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val resolver = context.contentResolver
+                val uri = resolver.insert(collection, values)
+                if (uri != null) {
+                    resolver.openOutputStream(uri)?.use { out ->
+                        sourceFile.inputStream().use { inp ->
+                            inp.copyTo(out)
                         }
-                        values.clear()
-                        values.put(android.provider.MediaStore.Audio.Media.IS_PENDING, 0)
-                        resolver.update(uri, values, null, null)
-                        Log.d(TAG, "Exported recording to MediaStore: $uri")
                     }
-                } catch (e: Exception) {
-                    Log.w(TAG, "MediaStore export error: ${e.message}")
+                    values.clear()
+                    values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    resolver.update(uri, values, null, null)
+                    Log.d(TAG, "Exported recording to MediaStore ($relativePath): $uri")
                 }
             } else {
-                android.media.MediaScannerConnection.scanFile(
+                val targetDir = getRecordingsDir(context)
+                if (!targetDir.exists()) targetDir.mkdirs()
+                val targetFile = File(targetDir, sourceFile.name)
+                if (targetFile.absolutePath != sourceFile.absolutePath) {
+                    sourceFile.copyTo(targetFile, overwrite = true)
+                    Log.d(TAG, "Copied recording to target location: ${targetFile.absolutePath}")
+                }
+                MediaScannerConnection.scanFile(
                     context,
                     arrayOf(targetFile.absolutePath),
                     arrayOf("audio/mp4", "audio/m4a"),
@@ -293,7 +530,7 @@ object CallRecorderManager {
         val musicDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC)?.let { File(it, "LeadPilotRecordings") }
         val docDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)?.let { File(it, "LeadPilotRecordings") }
 
-        val dirsToScan = listOfNotNull(selectedDir, appPrivateDir, appInternalDir, musicDir, docDir)
+        val dirsToScan = listOfNotNull(appPrivateDir, appInternalDir, selectedDir, musicDir, docDir)
             .distinctBy { it.absolutePath }
 
         val allFiles = mutableListOf<File>()
@@ -395,6 +632,14 @@ object CallRecorderManager {
                     stopPlayback()
                     true
                 }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+                    try {
+                        val enhancer = LoudnessEnhancer(audioSessionId)
+                        enhancer.setTargetGain(1500) // +15 dB boost for soft earpiece call audio
+                        enhancer.enabled = true
+                        loudnessEnhancer = enhancer
+                    } catch (_: Exception) {}
+                }
                 start()
             }
             player = mp
@@ -409,6 +654,11 @@ object CallRecorderManager {
     }
 
     fun stopPlayback() {
+        try {
+            loudnessEnhancer?.enabled = false
+            loudnessEnhancer?.release()
+        } catch (_: Exception) {}
+        loudnessEnhancer = null
         try {
             player?.stop()
         } catch (_: Exception) {}

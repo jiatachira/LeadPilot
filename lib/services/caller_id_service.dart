@@ -347,6 +347,75 @@ class CallerIdService {
     }
   }
 
+  static Future<bool> hasMicrophonePermission() async {
+    try {
+      return await channel.invokeMethod<bool>('hasMicrophonePermission') ?? false;
+    } on MissingPluginException {
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> requestMicrophonePermission() async {
+    try {
+      return await channel.invokeMethod<bool>('requestMicrophonePermission') ?? false;
+    } on MissingPluginException {
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> isCallRecordingHelperEnabled() async {
+    try {
+      return await channel.invokeMethod<bool>('isCallRecordingHelperEnabled') ?? false;
+    } on MissingPluginException {
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> openCallRecordingHelperSettings() async {
+    try {
+      return await channel.invokeMethod<bool>('openCallRecordingHelperSettings') ?? false;
+    } on MissingPluginException {
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<String> getRecordingAudioSource() async {
+    try {
+      return await channel.invokeMethod<String>('getRecordingAudioSource') ?? 'auto';
+    } on MissingPluginException {
+      return 'auto';
+    } catch (_) {
+      return 'auto';
+    }
+  }
+
+  static Future<void> setRecordingAudioSource(String source) async {
+    try {
+      await channel.invokeMethod('setRecordingAudioSource', {'source': source});
+    } on MissingPluginException {
+      // tests
+    } catch (_) {}
+  }
+
+  static Future<Map<String, dynamic>> getRecordingDiagnostics() async {
+    try {
+      final res = await channel.invokeMapMethod<String, dynamic>('getRecordingDiagnostics');
+      return res ?? {};
+    } on MissingPluginException {
+      return {};
+    } catch (_) {
+      return {};
+    }
+  }
+
   static Future<List<Map<String, dynamic>>> listRecordings() async {
     try {
       final res = await channel.invokeListMethod<dynamic>('listRecordings');

@@ -33,6 +33,8 @@ class MainActivity : FlutterFragmentActivity() {
     private val callPermissionRequestCode = 2002
     private var pendingDefaultDialerResult: MethodChannel.Result? = null
     private val defaultDialerRequestCode = 2003
+    private var pendingMicPermissionResult: MethodChannel.Result? = null
+    private val micPermissionRequestCode = 2004
     private var pendingSpeechResult: MethodChannel.Result? = null
     private val speechRecognitionRequestCode = 3001
 
@@ -490,11 +492,45 @@ class MainActivity : FlutterFragmentActivity() {
                     "getRecordingStoragePath" -> {
                         result.success(CallRecorderManager.getRecordingsDir(this).absolutePath)
                     }
+                    "hasMicrophonePermission" -> {
+                        val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                        result.success(granted)
+                    }
+                    "requestMicrophonePermission" -> {
+                        val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                        if (granted) {
+                            result.success(true)
+                        } else {
+                            pendingMicPermissionResult = result
+                            ActivityCompat.requestPermissions(
+                                this,
+                                arrayOf(Manifest.permission.RECORD_AUDIO),
+                                micPermissionRequestCode
+                            )
+                        }
+                    }
+                    "isCallRecordingHelperEnabled" -> {
+                        result.success(CallRecordingAccessibilityService.isEnabled(this))
+                    }
+                    "openCallRecordingHelperSettings" -> {
+                        result.success(CallRecordingAccessibilityService.openSettings(this))
+                    }
+                    "getRecordingAudioSource" -> {
+                        result.success(CallRecorderManager.getRecordingAudioSourcePref(this))
+                    }
+                    "setRecordingAudioSource" -> {
+                        val source = call.argument<String>("source") ?: "auto"
+                        CallRecorderManager.setRecordingAudioSourcePref(this, source)
+                        result.success(null)
+                    }
+                    "getRecordingDiagnostics" -> {
+                        result.success(CallRecorderManager.getDiagnostics(this))
+                    }
                     "startRecording" -> {
                         val phone = call.argument<String>("phone") ?: ""
                         result.success(CallRecorderManager.startRecording(this, phone))
                     }
-                    "stopRecording" -> result.success(CallRecorderManager.stopRecording())
+                    "stopRecording" -> result.success(CallRecorderManager.stopRecording(this))
                     "listRecordings" -> result.success(CallRecorderManager.listRecordings(this))
                     "deleteRecording" -> {
                         val path = call.argument<String>("path") ?: ""
@@ -768,6 +804,10 @@ class MainActivity : FlutterFragmentActivity() {
             val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
             pendingCallPermissionResult?.success(granted)
             pendingCallPermissionResult = null
+        } else if (requestCode == micPermissionRequestCode) {
+            val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            pendingMicPermissionResult?.success(granted)
+            pendingMicPermissionResult = null
         }
     }
 

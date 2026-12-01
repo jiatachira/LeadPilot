@@ -3785,7 +3785,7 @@ void main() {
       await tester.tap(checkBtn);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('LeadPilot is up to date (v1.32.5).'), findsOneWidget);
+      expect(find.text('LeadPilot is up to date (v1.32.6).'), findsOneWidget);
 
       // Toggle Auto-check
       final switchFinder = find.byKey(const Key('auto_check_updates_switch'));
@@ -4436,9 +4436,9 @@ void main() {
   });
 
   test(
-    'Clean Architecture: exports all modular components and version is 1.32.5',
+    'Clean Architecture: exports all modular components and version is 1.32.6',
     () {
-      expect(kAppVersion, '1.32.5');
+      expect(kAppVersion, '1.32.6');
       final store = MemoryAppSettingsStore();
       expect(store, isNotNull);
       const student = Student(name: 'Enterprise Lead', phone: '0771234567');
@@ -4930,6 +4930,8 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(CallerIdService.channel, (call) async {
             if (call.method == 'isDefaultDialer') return true;
+            if (call.method == 'hasMicrophonePermission') return true;
+            if (call.method == 'requestMicrophonePermission') return true;
             if (call.method == 'isAutoRecordEnabled') return autoRecordEnabled;
             if (call.method == 'setAutoRecordEnabled') {
               final args = call.arguments as Map?;
@@ -5263,5 +5265,46 @@ void main() {
     // 0771234567 should be deduplicated to only appear once
     expect(find.text('0771234567'), findsOneWidget);
     expect(find.text('0779998888'), findsOneWidget);
+  });
+
+  test('Recording audio source, helper status, and diagnostics bridge calls', () async {
+    final binding = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    String audioSource = 'auto';
+    binding.setMockMethodCallHandler(
+      const MethodChannel('com.example.call_dial/caller_id'),
+      (call) async {
+        if (call.method == 'hasMicrophonePermission') return true;
+        if (call.method == 'isCallRecordingHelperEnabled') return true;
+        if (call.method == 'getRecordingAudioSource') return audioSource;
+        if (call.method == 'setRecordingAudioSource') {
+          audioSource = call.arguments['source'] as String? ?? 'auto';
+          return null;
+        }
+        if (call.method == 'getRecordingDiagnostics') {
+          return {
+            'hasMicPermission': true,
+            'isHelperEnabled': true,
+            'audioSource': audioSource,
+            'lastSourceName': 'Voice Recognition',
+            'lastHadSound': true,
+            'lastWasSilenced': false,
+          };
+        }
+        return null;
+      },
+    );
+    addTearDown(() => binding.setMockMethodCallHandler(
+      const MethodChannel('com.example.call_dial/caller_id'),
+      null,
+    ));
+
+    expect(await CallerIdService.hasMicrophonePermission(), isTrue);
+    expect(await CallerIdService.isCallRecordingHelperEnabled(), isTrue);
+    expect(await CallerIdService.getRecordingAudioSource(), 'auto');
+    await CallerIdService.setRecordingAudioSource('voice_recognition');
+    expect(await CallerIdService.getRecordingAudioSource(), 'voice_recognition');
+    final diag = await CallerIdService.getRecordingDiagnostics();
+    expect(diag['lastHadSound'], isTrue);
+    expect(diag['lastSourceName'], 'Voice Recognition');
   });
 }

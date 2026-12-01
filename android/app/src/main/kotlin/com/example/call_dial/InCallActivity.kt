@@ -1,8 +1,10 @@
 package com.example.call_dial
 
+import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -21,6 +23,9 @@ import android.widget.GridLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 
 class InCallActivity : Activity(), CallStateListener {
     companion object {
@@ -233,6 +238,11 @@ class InCallActivity : Activity(), CallStateListener {
         }
 
         btnRecord.setOnClickListener {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 4001)
+                Toast.makeText(this, "Allow Microphone permission to record calls", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             LeadPilotCallManager.toggleRecording(applicationContext)
             updateRecordButton()
         }

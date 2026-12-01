@@ -140,23 +140,37 @@ object LeadPilotCallManager {
                         }
                         Call.STATE_DIALING, Call.STATE_CONNECTING, Call.STATE_ACTIVE, Call.STATE_HOLDING -> {
                             InCallRingtoneManager.stopRinging(service.applicationContext)
-                            if (state == Call.STATE_ACTIVE &&
+                            val shouldAutoRecord = state == Call.STATE_ACTIVE &&
                                 CallRecorderManager.isAutoRecordEnabled(service.applicationContext) &&
                                 !CallRecorderManager.isRecording
-                            ) {
-                                CallRecorderManager.startRecording(service.applicationContext, phone)
-                            }
+                            // Promote service to foreground WITH microphone capability BEFORE starting recorder
                             InCallNotificationHelper.showOngoingCall(
                                 service.applicationContext,
                                 displayName,
                                 phone,
-                                isHolding = (state == Call.STATE_HOLDING)
+                                isHolding = (state == Call.STATE_HOLDING),
+                                includeMicrophone = shouldAutoRecord || CallRecorderManager.isRecording || CallRecorderManager.isAutoRecordEnabled(service.applicationContext),
+                                service = service
                             )
+                            if (shouldAutoRecord) {
+                                val started = CallRecorderManager.startRecording(service.applicationContext, phone)
+                                if (started) {
+                                    InCallNotificationHelper.showOngoingCall(
+                                        service.applicationContext,
+                                        displayName,
+                                        phone,
+                                        isHolding = false,
+                                        isRecording = true,
+                                        includeMicrophone = true,
+                                        service = service
+                                    )
+                                }
+                            }
                         }
                         Call.STATE_DISCONNECTED -> {
                             InCallRingtoneManager.stopRinging(service.applicationContext)
                             if (CallRecorderManager.isRecording && secondaryCall == null) {
-                                CallRecorderManager.stopRecording()
+                                CallRecorderManager.stopRecording(service.applicationContext)
                             }
                             recordEndedCall(service.applicationContext, call)
                         }
@@ -264,8 +278,8 @@ object LeadPilotCallManager {
         if (remaining == null) {
             InCallRingtoneManager.stopRinging(context)
             dtmfHandler.removeCallbacksAndMessages(null)
-            CallRecorderManager.stopRecording()
-            InCallNotificationHelper.cancel(context)
+            CallRecorderManager.stopRecording(context)
+            InCallNotificationHelper.cancel(context, inCallService)
             FloatingCallOverlayManager.dismiss(context)
         } else {
             val phone = getPhoneNumber(remaining)
@@ -391,11 +405,33 @@ object LeadPilotCallManager {
 
     fun toggleRecording(context: Context): Boolean {
         val result = if (CallRecorderManager.isRecording) {
-            CallRecorderManager.stopRecording()
+            CallRecorderManager.stopRecording(context.applicationContext)
             false
         } else {
             val phone = getPhoneNumber(primaryCall)
+            val (displayName, _) = resolveCallerDisplay(context.applicationContext, phone)
+            InCallNotificationHelper.showOngoingCall(
+                context.applicationContext,
+                displayName,
+                phone,
+                isHolding = (primaryCall?.state == Call.STATE_HOLDING),
+                includeMicrophone = true,
+                service = inCallService
+            )
             CallRecorderManager.startRecording(context.applicationContext, phone)
+        }
+        primaryCall?.let { call ->
+            val phone = getPhoneNumber(call)
+            val (displayName, _) = resolveCallerDisplay(context.applicationContext, phone)
+            InCallNotificationHelper.showOngoingCall(
+                context.applicationContext,
+                displayName,
+                phone,
+                isHolding = (call.state == Call.STATE_HOLDING),
+                isRecording = result,
+                includeMicrophone = result,
+                service = inCallService
+            )
         }
         notifyListeners()
         return result
