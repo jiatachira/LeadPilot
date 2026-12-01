@@ -25,6 +25,36 @@ class StudentHistoryDialog extends StatefulWidget {
 class _StudentHistoryDialogState extends State<StudentHistoryDialog> {
   late Student _currentStudent = widget.student;
   bool _isSaving = false;
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scrollToBottom();
+    });
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _scrollToBottom() {
+    if (!mounted || !_scrollController.hasClients) return;
+    final maxExtent = _scrollController.position.maxScrollExtent;
+    if (maxExtent > 0) {
+      _scrollController.jumpTo(maxExtent);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_scrollController.hasClients) return;
+        final updatedMax = _scrollController.position.maxScrollExtent;
+        if (_scrollController.offset < updatedMax) {
+          _scrollController.jumpTo(updatedMax);
+        }
+      });
+    }
+  }
 
   List<StudentHistoryEntry> _buildEntries(Student student) =>
       buildStudentHistoryEntries(student);
@@ -105,6 +135,9 @@ class _StudentHistoryDialogState extends State<StudentHistoryDialog> {
         _currentStudent = updatedStudent;
         _isSaving = false;
       });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _scrollToBottom();
+      });
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -138,6 +171,7 @@ class _StudentHistoryDialogState extends State<StudentHistoryDialog> {
             : ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 420),
                 child: ListView.separated(
+                  controller: _scrollController,
                   shrinkWrap: true,
                   itemCount: entries.isEmpty ? 1 : entries.length,
                   separatorBuilder: (_, _) => const Divider(height: 22),
@@ -155,13 +189,16 @@ class _StudentHistoryDialogState extends State<StudentHistoryDialog> {
                           Row(
                             children: [
                               if (entry.status.isNotEmpty)
-                                Text(
-                                  entry.status,
-                                  style: TextStyle(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .primary,
-                                    fontWeight: FontWeight.w700,
+                                Flexible(
+                                  child: Text(
+                                    entry.status,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .primary,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                                 ),
                               if (isLatestComment) ...[
@@ -191,16 +228,22 @@ class _StudentHistoryDialogState extends State<StudentHistoryDialog> {
                                 ),
                               ],
                               const Spacer(),
-                              if (entry.dateLabel.isNotEmpty)
-                                Text(
-                                  entry.dateLabel,
-                                  style: TextStyle(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant,
-                                    fontSize: 12,
+                              if (entry.dateLabel.isNotEmpty) ...[
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    entry.dateLabel,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.end,
+                                    style: TextStyle(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                      fontSize: 12,
+                                    ),
                                   ),
                                 ),
+                              ],
                             ],
                           ),
                         if (entry.text.isNotEmpty) ...[

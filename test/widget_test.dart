@@ -3785,7 +3785,7 @@ void main() {
       await tester.tap(checkBtn);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('LeadPilot is up to date (v1.32.7).'), findsOneWidget);
+      expect(find.text('LeadPilot is up to date (v1.32.8).'), findsOneWidget);
 
       // Toggle Auto-check
       final switchFinder = find.byKey(const Key('auto_check_updates_switch'));
@@ -4436,9 +4436,9 @@ void main() {
   });
 
   test(
-    'Clean Architecture: exports all modular components and version is 1.32.7',
+    'Clean Architecture: exports all modular components and version is 1.32.8',
     () {
-      expect(kAppVersion, '1.32.7');
+      expect(kAppVersion, '1.32.8');
       final store = MemoryAppSettingsStore();
       expect(store, isNotNull);
       const student = Student(name: 'Enterprise Lead', phone: '0771234567');
@@ -5486,6 +5486,45 @@ void main() {
       await tester.tap(sheetPlayBtn);
       await tester.pump();
       expect(playedPath, '/tmp/call_0771234567_1.m4a');
+    },
+  );
+
+  testWidgets(
+    'StudentHistoryDialog opens pre-scrolled to the bottom showing the latest entry',
+    (tester) async {
+      final attempts = List.generate(
+        20,
+        (i) => CallAttempt(
+          dateTime: '2026-01-${(i + 1).toString().padLeft(2, '0')} 10:00 AM',
+          status: 'Follow Up',
+          comment: 'Attempt remark number ${i + 1}',
+        ),
+      );
+      final student = Student(
+        name: 'Long History Lead',
+        phone: '0775551234',
+        callStatus: 'Follow Up',
+        comment: 'Attempt remark number 20',
+        attempts: attempts,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StudentHistoryDialog(
+              student: student,
+              title: 'Call History',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Latest entry at the bottom should be visible immediately without manual scrolling
+      expect(find.text('Attempt remark number 20'), findsOneWidget);
+      expect(find.text('Latest'), findsOneWidget);
+      // Oldest entry at the top should be scrolled off-screen
+      expect(find.text('Attempt remark number 1'), findsNothing);
     },
   );
 }
