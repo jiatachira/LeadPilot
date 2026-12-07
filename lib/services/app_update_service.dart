@@ -51,15 +51,30 @@ class AppUpdateService {
     final assets = (data['assets'] as List<dynamic>?) ?? [];
     String apkDownloadUrl = '';
     int apkSize = 0;
+    String fallbackApkDownloadUrl = '';
+    int fallbackApkSize = 0;
     for (final asset in assets) {
       if (asset is Map<String, dynamic>) {
         final name = (asset['name'] as String? ?? '').toLowerCase();
         if (name.endsWith('.apk')) {
-          apkDownloadUrl = asset['browser_download_url'] as String? ?? '';
-          apkSize = (asset['size'] as num?)?.toInt() ?? 0;
-          break;
+          final downloadUrl =
+              asset['browser_download_url'] as String? ?? '';
+          final size = (asset['size'] as num?)?.toInt() ?? 0;
+          if (name == 'app-release.apk' && downloadUrl.isNotEmpty) {
+            apkDownloadUrl = downloadUrl;
+            apkSize = size;
+            break;
+          }
+          if (fallbackApkDownloadUrl.isEmpty && downloadUrl.isNotEmpty) {
+            fallbackApkDownloadUrl = downloadUrl;
+            fallbackApkSize = size;
+          }
         }
       }
+    }
+    if (apkDownloadUrl.isEmpty) {
+      apkDownloadUrl = fallbackApkDownloadUrl;
+      apkSize = fallbackApkSize;
     }
 
     final htmlUrl =

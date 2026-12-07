@@ -3666,6 +3666,11 @@ void main() {
           'published_at': '2026-11-20T08:00:00Z',
           'assets': [
             {
+              'name': 'app-arm64-v8a-release.apk',
+              'browser_download_url': 'https://github.com/jiatachira/LeadPilot/releases/download/v1.18.0/app-arm64-v8a-release.apk',
+              'size': 22905176,
+            },
+            {
               'name': 'app-release.apk',
               'browser_download_url': 'https://github.com/jiatachira/LeadPilot/releases/download/v1.18.0/app-release.apk',
               'size': 63892011,
@@ -3845,7 +3850,7 @@ void main() {
       await tester.tap(checkBtn);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('LeadPilot is up to date (v1.33.1).'), findsOneWidget);
+      expect(find.text('LeadPilot is up to date (v1.33.2).'), findsOneWidget);
 
       // Toggle Auto-check
       final switchFinder = find.byKey(const Key('auto_check_updates_switch'));
@@ -4545,9 +4550,9 @@ void main() {
   });
 
   test(
-    'Clean Architecture: exports all modular components and version is 1.33.1',
+    'Clean Architecture: exports all modular components and version is 1.33.2',
     () {
-      expect(kAppVersion, '1.33.1');
+      expect(kAppVersion, '1.33.2');
       final store = MemoryAppSettingsStore();
       expect(store, isNotNull);
       const student = Student(name: 'Enterprise Lead', phone: '0771234567');
