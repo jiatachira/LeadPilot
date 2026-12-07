@@ -382,7 +382,7 @@ class _RecentsScreenState extends State<RecentsScreen> {
                   ),
                 ),
               )
-            else
+            else ...[
               SliverList.separated(
                 itemCount: filtered.length,
                 separatorBuilder: (_, _) => Divider(
@@ -395,6 +395,10 @@ class _RecentsScreenState extends State<RecentsScreen> {
                 itemBuilder: (ctx, i) =>
                     _buildCallTile(ctx, filtered[i], theme),
               ),
+              const SliverToBoxAdapter(
+                child: SizedBox(height: 108),
+              ),
+            ],
           ],
         ),
       ),

@@ -3785,7 +3785,7 @@ void main() {
       await tester.tap(checkBtn);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('LeadPilot is up to date (v1.32.9).'), findsOneWidget);
+      expect(find.text('LeadPilot is up to date (v1.33.0).'), findsOneWidget);
 
       // Toggle Auto-check
       final switchFinder = find.byKey(const Key('auto_check_updates_switch'));
@@ -4436,9 +4436,9 @@ void main() {
   });
 
   test(
-    'Clean Architecture: exports all modular components and version is 1.32.9',
+    'Clean Architecture: exports all modular components and version is 1.33.0',
     () {
-      expect(kAppVersion, '1.32.9');
+      expect(kAppVersion, '1.33.0');
       final store = MemoryAppSettingsStore();
       expect(store, isNotNull);
       const student = Student(name: 'Enterprise Lead', phone: '0771234567');
@@ -5537,6 +5537,41 @@ void main() {
       expect(find.text('Latest'), findsOneWidget);
       // Oldest entry at the top should be scrolled off-screen
       expect(find.text('Attempt remark number 1'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'HomeScreen renders floating frosted-glass pill navigation for Leads and Recents',
+    (tester) async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(CallerIdService.channel, (call) async {
+            if (call.method == 'getCallHistory') return [];
+            if (call.method == 'getSystemCallLogs') return [];
+            if (call.method == 'listRecordings') return [];
+            return null;
+          });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(CallerIdService.channel, null);
+      });
+
+      await tester.pumpWidget(testApp());
+      await tester.pumpAndSettle();
+
+      await enterPin(tester, '2580');
+      await tester.pumpAndSettle();
+      await enterPin(tester, '2580');
+      await tester.pumpAndSettle();
+
+      // Floating pill uses BackdropFilter instead of standard Material NavigationBar
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.byType(BackdropFilter), findsOneWidget);
+      expect(find.text('Leads'), findsOneWidget);
+      expect(find.text('Recents'), findsOneWidget);
+
+      await tester.tap(find.text('Recents'));
+      await tester.pumpAndSettle();
+      expect(find.text('Recent Calls'), findsOneWidget);
     },
   );
 }

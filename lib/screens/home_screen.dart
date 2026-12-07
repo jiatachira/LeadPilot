@@ -1128,6 +1128,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final todayCount = _countForCategory(_LeadFilter.todayFollowUp);
 
     return Scaffold(
+      extendBody: !_isSelectionMode,
       appBar: _activeTabIndex != 0
           ? null
           : AppBar(
@@ -1380,7 +1381,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               _hasActiveFilters,
                         )
                       : ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 128),
                           itemCount: students.length,
                           itemBuilder: (context, index) => StudentCard(
                             student: students[index],
@@ -1489,23 +1490,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ),
               ),
             )
-          : NavigationBar(
+          : _FloatingBottomNavBar(
               selectedIndex: _activeTabIndex,
               onDestinationSelected: (idx) {
-                setState(() => _activeTabIndex = idx);
+                if (idx != _activeTabIndex) {
+                  HapticFeedback.selectionClick();
+                  setState(() => _activeTabIndex = idx);
+                }
               },
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.people_outline_rounded),
-                  selectedIcon: Icon(Icons.people_rounded),
-                  label: 'Leads',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.history_rounded),
-                  selectedIcon: Icon(Icons.history_rounded),
-                  label: 'Recents',
-                ),
-              ],
             ),
       floatingActionButton: (_isSelectionMode || _activeTabIndex != 0)
           ? null
@@ -2387,5 +2379,175 @@ Future<void> _showStudentHistory(
       voiceToTextService: voiceToTextService,
     ),
   );
+}
+
+class _FloatingBottomNavBar extends StatelessWidget {
+  const _FloatingBottomNavBar({
+    required this.selectedIndex,
+    required this.onDestinationSelected,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int> onDestinationSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final glassBg = isDark
+        ? const Color(0xFF15202B).withValues(alpha: 0.84)
+        : Colors.white.withValues(alpha: 0.90);
+    final glassBorder = isDark
+        ? Colors.white.withValues(alpha: 0.14)
+        : Colors.black.withValues(alpha: 0.08);
+    final activePillBg = isDark
+        ? _green.withValues(alpha: 0.24)
+        : _green.withValues(alpha: 0.13);
+    final activePillBorder = _green.withValues(alpha: isDark ? 0.35 : 0.24);
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+        child: Center(
+          heightFactor: 1.0,
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 224, maxWidth: 256),
+            height: 62,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(32),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.14),
+                  blurRadius: 24,
+                  spreadRadius: -2,
+                  offset: const Offset(0, 10),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(32),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                child: Container(
+                  padding: const EdgeInsets.all(5),
+                  decoration: BoxDecoration(
+                    color: glassBg,
+                    borderRadius: BorderRadius.circular(32),
+                    border: Border.all(color: glassBorder, width: 1),
+                  ),
+                  child: Stack(
+                    children: [
+                      AnimatedAlign(
+                        duration: const Duration(milliseconds: 260),
+                        curve: Curves.easeOutCubic,
+                        alignment: selectedIndex == 0
+                            ? Alignment.centerLeft
+                            : Alignment.centerRight,
+                        child: FractionallySizedBox(
+                          widthFactor: 0.5,
+                          heightFactor: 1.0,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: activePillBg,
+                              borderRadius: BorderRadius.circular(27),
+                              border: Border.all(
+                                color: activePillBorder,
+                                width: 1,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Row(
+                        children: [
+                          _FloatingNavItem(
+                            icon: Icons.people_outline_rounded,
+                            selectedIcon: Icons.people_rounded,
+                            label: 'Leads',
+                            selected: selectedIndex == 0,
+                            onTap: () => onDestinationSelected(0),
+                          ),
+                          _FloatingNavItem(
+                            icon: Icons.history_rounded,
+                            selectedIcon: Icons.history_rounded,
+                            label: 'Recents',
+                            selected: selectedIndex == 1,
+                            onTap: () => onDestinationSelected(1),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FloatingNavItem extends StatelessWidget {
+  const _FloatingNavItem({
+    required this.icon,
+    required this.selectedIcon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final IconData selectedIcon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final activeColor = isDark ? const Color(0xFF4ADE80) : _green;
+    final inactiveColor = theme.colorScheme.onSurfaceVariant;
+    final color = selected ? activeColor : inactiveColor;
+
+    return Expanded(
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(27),
+          onTap: onTap,
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedScale(
+                  duration: const Duration(milliseconds: 200),
+                  scale: selected ? 1.08 : 0.96,
+                  child: Icon(
+                    selected ? selectedIcon : icon,
+                    color: color,
+                    size: 22,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                AnimatedDefaultTextStyle(
+                  duration: const Duration(milliseconds: 200),
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                    color: color,
+                    letterSpacing: 0.1,
+                  ),
+                  child: Text(label),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
