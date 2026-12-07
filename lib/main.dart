@@ -31,6 +31,7 @@ part 'models/save_contacts_result.dart';
 part 'services/contacts_service.dart';
 part 'services/storage_service.dart';
 part 'services/caller_id_service.dart';
+part 'services/sms_service.dart';
 part 'services/reminder_service.dart';
 part 'widgets/leadpilot_app_icon.dart';
 part 'screens/splash_screen.dart';

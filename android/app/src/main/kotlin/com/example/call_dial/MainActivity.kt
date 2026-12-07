@@ -13,6 +13,7 @@ import android.os.Build
 import android.provider.CallLog
 import android.provider.Settings
 import android.telecom.TelecomManager
+import android.telephony.SmsManager
 import android.telephony.SubscriptionManager
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -24,6 +25,7 @@ import java.io.File
 class MainActivity : FlutterFragmentActivity() {
     private val ringtoneChannelName = "com.example.call_dial/ringtone"
     private val callerIdChannelName = "com.example.call_dial/caller_id"
+    private val smsChannelName = "com.example.call_dial/sms"
     private val speechChannelName = "com.example.call_dial/speech"
     private var ringtone: Ringtone? = null
 
@@ -37,6 +39,9 @@ class MainActivity : FlutterFragmentActivity() {
     private val micPermissionRequestCode = 2004
     private var pendingSpeechResult: MethodChannel.Result? = null
     private val speechRecognitionRequestCode = 3001
+    private var pendingSmsPermissionResult: MethodChannel.Result? = null
+    private var pendingSmsArguments: Pair<String, String>? = null
+    private val smsPermissionRequestCode = 2005
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -77,6 +82,47 @@ class MainActivity : FlutterFragmentActivity() {
                             result.success(null)
                         } catch (e: Exception) {
                             result.error("RINGTONE_ERROR", e.message, null)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, smsChannelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "sendSms" -> {
+                        val phone = call.argument<String>("phone")?.trim().orEmpty()
+                        val message = call.argument<String>("message")?.trim().orEmpty()
+                        if (phone.isEmpty() || message.isEmpty()) {
+                            result.error(
+                                "INVALID_SMS",
+                                "A recipient and message are required.",
+                                null
+                            )
+                            return@setMethodCallHandler
+                        }
+
+                        if (ContextCompat.checkSelfPermission(
+                                this,
+                                Manifest.permission.SEND_SMS
+                            ) == PackageManager.PERMISSION_GRANTED
+                        ) {
+                            sendSms(phone, message, result)
+                        } else if (pendingSmsPermissionResult != null) {
+                            result.error(
+                                "SMS_PERMISSION_REQUEST_IN_PROGRESS",
+                                "An SMS permission request is already in progress.",
+                                null
+                            )
+                        } else {
+                            pendingSmsArguments = phone to message
+                            pendingSmsPermissionResult = result
+                            ActivityCompat.requestPermissions(
+                                this,
+                                arrayOf(Manifest.permission.SEND_SMS),
+                                smsPermissionRequestCode
+                            )
                         }
                     }
                     else -> result.notImplemented()
@@ -816,6 +862,44 @@ class MainActivity : FlutterFragmentActivity() {
             val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             pendingMicPermissionResult?.success(granted)
             pendingMicPermissionResult = null
+        } else if (requestCode == smsPermissionRequestCode) {
+            val result = pendingSmsPermissionResult
+            val sms = pendingSmsArguments
+            pendingSmsPermissionResult = null
+            pendingSmsArguments = null
+            if (result != null && sms != null) {
+                if (ContextCompat.checkSelfPermission(
+                        this,
+                        Manifest.permission.SEND_SMS
+                    ) == PackageManager.PERMISSION_GRANTED
+                ) {
+                    sendSms(sms.first, sms.second, result)
+                } else {
+                    result.error(
+                        "SMS_PERMISSION_DENIED",
+                        "SMS permission was not granted.",
+                        null
+                    )
+                }
+            }
+        }
+    }
+
+    private fun sendSms(phone: String, message: String, result: MethodChannel.Result) {
+        try {
+            @Suppress("DEPRECATION")
+            val smsManager = SmsManager.getDefault()
+            val parts = smsManager.divideMessage(message)
+            if (parts.size > 1) {
+                smsManager.sendMultipartTextMessage(phone, null, parts, null, null)
+            } else {
+                smsManager.sendTextMessage(phone, null, message, null, null)
+            }
+            result.success(true)
+        } catch (error: SecurityException) {
+            result.error("SMS_PERMISSION_DENIED", error.message, null)
+        } catch (error: Exception) {
+            result.error("SMS_SEND_FAILED", error.message, null)
         }
     }
 

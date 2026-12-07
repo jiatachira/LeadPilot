@@ -1992,9 +1992,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         students: students,
         payload: payload,
         isSms: true,
-        onDispatch: (student, text) => _launchSms(
-          student.phone,
-          text: text,
+        onDispatch: (student, text) => SmsService.sendSms(
+          phoneNumber: student.phone,
+          message: text,
         ),
       ),
     );
@@ -2137,7 +2137,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (choice == null || !mounted) return;
 
     if (choice == _MessageChoice.custom) {
-      await _launchSms(number);
+      await _openSmsComposer(number);
     } else if (choice == _MessageChoice.template) {
       final templates = await _settingsStore.readWhatsAppTemplates();
       if (!mounted) return;
@@ -2157,7 +2157,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
       );
       if (selectedPayload != null && mounted) {
-        await _launchSms(number, text: selectedPayload.message);
+        await _openSmsComposer(number, text: selectedPayload.message);
       }
     } else if (choice == _MessageChoice.ai) {
       final apiKey = await _settingsStore.readGeminiApiKey();
@@ -2176,23 +2176,26 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (selectedMessage != null &&
           selectedMessage.trim().isNotEmpty &&
           mounted) {
-        await _launchSms(number, text: selectedMessage.trim());
+        await _openSmsComposer(number, text: selectedMessage.trim());
       }
     }
   }
 
-  Future<void> _launchSms(String number, {String? text}) async {
-    try {
-      final launched = await launchUrl(
-        smsComposerUri(number, body: text),
-        mode: LaunchMode.externalApplication,
-      );
-      if (!launched && mounted) {
-        _showMessage('Could not open the SMS composer for number $number.');
-      }
-    } on Exception catch (error) {
-      if (mounted) _showMessage('Could not open SMS: $error');
-    }
+  Future<void> _openSmsComposer(String number, {String? text}) async {
+    final sent = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => SmsComposerSheet(
+        initialPhone: number,
+        initialMessage: text ?? '',
+        onSend: (phone, message) => SmsService.sendSms(
+          phoneNumber: phone,
+          message: message,
+        ),
+      ),
+    );
+    if (sent == true && mounted) _showMessage('SMS sent from LeadPilot.');
   }
 
   Future<void> _saveVisibleContacts() async {

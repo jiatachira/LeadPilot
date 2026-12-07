@@ -195,6 +195,34 @@ void main() {
     },
   );
 
+  test(
+    'SmsService sends normalized recipient and trimmed message to Android',
+    () async {
+      MethodCall? receivedCall;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SmsService.channel, (call) async {
+            receivedCall = call;
+            return true;
+          });
+
+      try {
+        await SmsService.sendSms(
+          phoneNumber: '070 106 1244',
+          message: '  Hello student  ',
+        );
+      } finally {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SmsService.channel, null);
+      }
+
+      expect(receivedCall?.method, 'sendSms');
+      expect(receivedCall?.arguments, {
+        'phone': '+94701061244',
+        'message': 'Hello student',
+      });
+    },
+  );
+
   test('allocates stable, distinct reminder notification IDs per phone', () {
     final firstId = allocateReminderNotificationId('0701061244', const {});
     final secondId = allocateReminderNotificationId('+94 70 106 1245', {
@@ -2511,12 +2539,44 @@ void main() {
       expect(find.text('Send SMS Message'), findsOneWidget);
       expect(find.text('SMS to Nimal Bandara'), findsOneWidget);
       expect(find.text('Custom'), findsOneWidget);
-      expect(find.text('Open SMS app with a blank message'), findsOneWidget);
+      expect(find.text('Write and send an SMS in LeadPilot'), findsOneWidget);
       expect(find.text('Template'), findsOneWidget);
       expect(find.text('Generate with AI'), findsOneWidget);
       expect(find.text('Gemini'), findsOneWidget);
     },
   );
+
+  testWidgets('SMS composer displays native send and permission errors', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SmsComposerSheet(
+            initialPhone: '0712345678',
+            initialMessage: 'Hello',
+            onSend: (phone, message) async {
+              throw PlatformException(
+                code: 'SMS_PERMISSION_DENIED',
+                message: 'permission denied',
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Send SMS'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        'SMS permission was not granted. Enable it in app settings to send messages.',
+      ),
+      findsOneWidget,
+    );
+  });
 
   testWidgets(
     'StudentCard displays history button with Icons.history_rounded',
@@ -4196,10 +4256,59 @@ void main() {
       await tester.pumpAndSettle();
 
       // All done
-      expect(find.text('All Messages Dispatched!'), findsOneWidget);
+      expect(find.text('Message queue completed'), findsOneWidget);
       expect(find.text('Done'), findsOneWidget);
     },
   );
+
+  testWidgets('BulkDispatchSheet marks failures and retries failed SMS', (
+    tester,
+  ) async {
+    final students = [
+      Student(name: 'Amal Silva', phone: '0712345678'),
+      Student(name: 'Bimal Fernando', phone: '0723456789'),
+    ];
+    var amalAttempts = 0;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BulkDispatchSheet(
+            students: students,
+            payload: const WhatsAppSendPayload(message: 'Hello {name}'),
+            isSms: true,
+            onDispatch: (student, text) async {
+              if (student.name == 'Amal Silva' && amalAttempts++ == 0) {
+                throw PlatformException(
+                  code: 'SMS_SEND_FAILED',
+                  message: 'No active SIM',
+                );
+              }
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Send to Amal'));
+    await tester.pumpAndSettle();
+    expect(find.text('Failed'), findsOneWidget);
+    expect(find.text('Send to Bimal'), findsOneWidget);
+
+    await tester.tap(find.text('Send to Bimal'));
+    await tester.pumpAndSettle();
+    expect(find.text('Message queue completed'), findsOneWidget);
+    expect(find.text('Sent: 1 • Skipped: 0 • Failed: 1'), findsWidgets);
+
+    await tester.tap(find.text('Retry failed messages'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Previous send failed:'), findsOneWidget);
+    await tester.tap(find.text('Send to Amal'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sent: 2 • Skipped: 0 • Failed: 0'), findsWidgets);
+  });
 
   test('formatCallDuration correctly formats various time intervals', () {
     expect(formatCallDuration(225), '3 mins 45 secs');
@@ -5343,10 +5452,7 @@ void main() {
       expect(await CallerIdService.isAutoSpeakerRecordingEnabled(), isTrue);
       expect(await CallerIdService.getRecordingAudioSource(), 'auto');
       await CallerIdService.setRecordingAudioSource('unprocessed');
-      expect(
-        await CallerIdService.getRecordingAudioSource(),
-        'unprocessed',
-      );
+      expect(await CallerIdService.getRecordingAudioSource(), 'unprocessed');
       final diag = await CallerIdService.getRecordingDiagnostics();
       expect(diag['lastHadSound'], isTrue);
       expect(diag['lastSourceName'], 'Voice Recognition');
@@ -5523,10 +5629,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: StudentHistoryDialog(
-              student: student,
-              title: 'Call History',
-            ),
+            body: StudentHistoryDialog(student: student, title: 'Call History'),
           ),
         ),
       );
@@ -5568,7 +5671,10 @@ void main() {
       expect(find.byType(BackdropFilter), findsOneWidget);
       // Leads tab SafeArea must keep bottom: false so content flows behind the floating pill
       final leadsSafeAreas = tester.widgetList<SafeArea>(find.byType(SafeArea));
-      expect(leadsSafeAreas.any((sa) => sa.bottom == false && sa.top == true), isTrue);
+      expect(
+        leadsSafeAreas.any((sa) => sa.bottom == false && sa.top == true),
+        isTrue,
+      );
       expect(find.text('Leads'), findsOneWidget);
       expect(find.text('Recents'), findsOneWidget);
 

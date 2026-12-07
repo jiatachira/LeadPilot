@@ -47,18 +47,22 @@ class _BulkDispatchSheetState extends State<BulkDispatchSheet> {
     }
   }
 
+
   int get _sentCount =>
       _statuses.values.where((s) => s == _BulkItemStatus.sent).length;
 
   int get _skippedCount =>
       _statuses.values.where((s) => s == _BulkItemStatus.skipped).length;
 
+  int get _failedCount =>
+      _statuses.values.where((s) => s == _BulkItemStatus.failed).length;
+
   int get _remainingCount =>
-      widget.students.length - (_sentCount + _skippedCount);
+      widget.students.length - (_sentCount + _skippedCount + _failedCount);
 
   double get _progress => widget.students.isEmpty
       ? 1.0
-      : (_sentCount + _skippedCount) / widget.students.length;
+      : (_sentCount + _skippedCount + _failedCount) / widget.students.length;
 
   String _formatForStudent(Student student) {
     final sName = student.name.trim();
@@ -99,24 +103,66 @@ class _BulkDispatchSheetState extends State<BulkDispatchSheet> {
     if (_isDispatching || _currentIndex >= widget.students.length) return;
     setState(() => _isDispatching = true);
 
-    final student = widget.students[_currentIndex];
+    final index = _currentIndex;
+    final student = widget.students[index];
     final personalizedText = _messageController.text.trim();
 
     try {
       await widget.onDispatch(student, personalizedText);
+      if (mounted) {
+        setState(() {
+          _statuses[index] = _BulkItemStatus.sent;
+          _errors.remove(index);
+          _advanceToNext();
+        });
+      }
+    } on Exception catch (error) {
+      if (mounted) {
+        setState(() {
+          _statuses[index] = _BulkItemStatus.failed;
+          _errors[index] = error.toString();
+          _advanceToNext();
+        });
+      }
+    } on ArgumentError catch (error) {
+      if (mounted) {
+        setState(() {
+          _statuses[index] = _BulkItemStatus.failed;
+          _errors[index] = error.toString();
+          _advanceToNext();
+        });
+      }
     } finally {
       if (mounted) {
         setState(() {
           _isDispatching = false;
-          _statuses[_currentIndex] = _BulkItemStatus.sent;
-          _advanceToNext();
         });
       }
     }
   }
 
+  final Map<int, String> _errors = {};
+
+  void _retryFirstFailed() {
+    int? failedIndex;
+    for (final entry in _statuses.entries) {
+      if (entry.value == _BulkItemStatus.failed) {
+        failedIndex = entry.key;
+        break;
+      }
+    }
+    if (failedIndex == null) return;
+
+    setState(() {
+      _statuses.remove(failedIndex);
+      _currentIndex = failedIndex!;
+      _isDone = false;
+      _syncControllerForCurrentStudent();
+    });
+  }
+
   void _skipCurrent() {
-    if (_currentIndex >= widget.students.length) return;
+    if (_isDispatching || _currentIndex >= widget.students.length) return;
     setState(() {
       _statuses[_currentIndex] = _BulkItemStatus.skipped;
       _advanceToNext();
@@ -226,7 +272,7 @@ class _BulkDispatchSheetState extends State<BulkDispatchSheet> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'Sent: $_sentCount • Skipped: $_skippedCount',
+                  'Sent: $_sentCount • Skipped: $_skippedCount • Failed: $_failedCount',
                   style: theme.textTheme.bodySmall?.copyWith(
                     fontWeight: FontWeight.w600,
                     color: theme.colorScheme.onSurfaceVariant,
@@ -259,20 +305,27 @@ class _BulkDispatchSheetState extends State<BulkDispatchSheet> {
                     ),
                     const SizedBox(height: 14),
                     Text(
-                      'All Messages Dispatched!',
+                      'Message queue completed',
                       style: theme.textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Successfully processed ${widget.students.length} student(s) with personalized messages.',
+                      'Sent: $_sentCount • Skipped: $_skippedCount • Failed: $_failedCount',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: 20),
+                    if (_failedCount > 0) ...[
+                      FilledButton.tonal(
+                        onPressed: _retryFirstFailed,
+                        child: const Text('Retry failed messages'),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
                     FilledButton(
                       onPressed: () => Navigator.pop(context),
                       style: FilledButton.styleFrom(
@@ -326,6 +379,14 @@ class _BulkDispatchSheetState extends State<BulkDispatchSheet> {
                       );
                       statusLabel = 'Skipped';
                       statusColor = Colors.orange;
+                    } else if (status == _BulkItemStatus.failed) {
+                      statusIcon = const Icon(
+                        Icons.error_outline_rounded,
+                        size: 16,
+                        color: Colors.red,
+                      );
+                      statusLabel = 'Failed';
+                      statusColor = Colors.red;
                     } else if (isCurrent) {
                       statusIcon = Icon(
                         Icons.play_circle_fill,
@@ -347,8 +408,18 @@ class _BulkDispatchSheetState extends State<BulkDispatchSheet> {
                     return InkWell(
                       borderRadius: BorderRadius.circular(10),
                       onTap: () {
+                        if (_isDispatching) return;
+                        if (status == _BulkItemStatus.sent ||
+                            status == _BulkItemStatus.skipped) {
+                          return;
+                        }
                         setState(() {
+                          if (status == _BulkItemStatus.failed) {
+                            _statuses.remove(i);
+                            _isDone = false;
+                          }
                           _currentIndex = i;
+                          _syncControllerForCurrentStudent();
                         });
                       },
                       child: Container(
@@ -422,6 +493,13 @@ class _BulkDispatchSheetState extends State<BulkDispatchSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (_errors[_currentIndex] != null) ...[
+            Text(
+              'Previous send failed: ${_errors[_currentIndex]}',
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+            const SizedBox(height: 8),
+          ],
           Row(
             children: [
               Container(
@@ -555,7 +633,7 @@ class _BulkDispatchSheetState extends State<BulkDispatchSheet> {
               ),
               const SizedBox(width: 8),
               OutlinedButton(
-                onPressed: _skipCurrent,
+                onPressed: _isDispatching ? null : _skipCurrent,
                 style: OutlinedButton.styleFrom(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -1184,4 +1262,3 @@ class _ManageWhatsAppTemplatesSheetState
     );
   }
 }
-

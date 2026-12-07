@@ -436,5 +436,5 @@ class _WhatsAppTemplatePickerSheetState
   }
 }
 
-enum _BulkItemStatus { pending, sent, skipped }
+enum _BulkItemStatus { pending, sent, skipped, failed }
 
