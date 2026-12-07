@@ -58,10 +58,7 @@ class StudentCard extends StatelessWidget {
         color: theme.colorScheme.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: theme.colorScheme.outlineVariant,
-            width: 1,
-          ),
+          side: BorderSide(color: theme.colorScheme.outlineVariant, width: 1),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -168,24 +165,25 @@ class StudentCard extends StatelessWidget {
                             if (tryParseDate(student.nextCallDateTime)
                                 case final reminder?) ...[
                               () {
-                                final isOverdue =
-                                    !reminder.isAfter(DateTime.now());
+                                final isOverdue = !reminder.isAfter(
+                                  DateTime.now(),
+                                );
                                 return _StudentTag(
                                   text: 'Call · ${_formatReminder(reminder)}',
                                   background: isOverdue
                                       ? (isDark
-                                          ? const Color(0xFF4A2525)
-                                          : const Color(0xFFFFEBEB))
+                                            ? const Color(0xFF4A2525)
+                                            : const Color(0xFFFFEBEB))
                                       : (isDark
-                                          ? const Color(0xFF44351F)
-                                          : const Color(0xFFFFF3DF)),
+                                            ? const Color(0xFF44351F)
+                                            : const Color(0xFFFFF3DF)),
                                   foreground: isOverdue
                                       ? (isDark
-                                          ? const Color(0xFFFF8B8B)
-                                          : const Color(0xFFD32F2F))
+                                            ? const Color(0xFFFF8B8B)
+                                            : const Color(0xFFD32F2F))
                                       : (isDark
-                                          ? const Color(0xFFFFC56E)
-                                          : const Color(0xFF9A5A00)),
+                                            ? const Color(0xFFFFC56E)
+                                            : const Color(0xFF9A5A00)),
                                 );
                               }(),
                             ],
@@ -215,16 +213,39 @@ class StudentCard extends StatelessWidget {
                   const SizedBox(width: 2),
                   IconButton.filled(
                     tooltip: 'Call student',
+                    constraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 36,
+                    ),
                     style: IconButton.styleFrom(
                       backgroundColor: _green,
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.all(9),
+                      padding: EdgeInsets.zero,
                     ),
                     onPressed: onCall,
                     icon: const Icon(Icons.call_rounded, size: 20),
                   ),
+                  IconButton.filled(
+                    tooltip: 'Send SMS',
+                    constraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 36,
+                    ),
+                    style: IconButton.styleFrom(
+                      backgroundColor: const Color(0xFF2E6FA3),
+                      foregroundColor: Colors.white,
+                      padding: EdgeInsets.zero,
+                    ),
+                    onPressed: onSms,
+                    icon: const Icon(Icons.sms_rounded, size: 20),
+                  ),
                   PopupMenuButton<String>(
                     padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 36,
+                    ),
+                    iconSize: 20,
                     icon: Icon(
                       Icons.more_vert_rounded,
                       color: theme.colorScheme.onSurfaceVariant,
@@ -234,9 +255,6 @@ class StudentCard extends StatelessWidget {
                       switch (action) {
                         case 'whatsapp':
                           onWhatsApp();
-                          break;
-                        case 'sms':
-                          onSms();
                           break;
                         case 'history':
                           onNote();
@@ -268,16 +286,6 @@ class StudentCard extends StatelessWidget {
                             ),
                             SizedBox(width: 12),
                             Text('WhatsApp'),
-                          ],
-                        ),
-                      ),
-                      const PopupMenuItem(
-                        value: 'sms',
-                        child: Row(
-                          children: [
-                            Icon(Icons.sms_outlined, size: 18),
-                            SizedBox(width: 12),
-                            Text('SMS'),
                           ],
                         ),
                       ),

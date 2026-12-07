@@ -3850,7 +3850,7 @@ void main() {
       await tester.tap(checkBtn);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('LeadPilot is up to date (v1.33.2).'), findsOneWidget);
+      expect(find.text('LeadPilot is up to date (v1.33.3).'), findsOneWidget);
 
       // Toggle Auto-check
       final switchFinder = find.byKey(const Key('auto_check_updates_switch'));
@@ -4550,9 +4550,9 @@ void main() {
   });
 
   test(
-    'Clean Architecture: exports all modular components and version is 1.33.2',
+    'Clean Architecture: exports all modular components and version is 1.33.3',
     () {
-      expect(kAppVersion, '1.33.2');
+      expect(kAppVersion, '1.33.3');
       final store = MemoryAppSettingsStore();
       expect(store, isNotNull);
       const student = Student(name: 'Enterprise Lead', phone: '0771234567');
@@ -4633,6 +4633,7 @@ void main() {
     'StudentCard has direct 1-tap History and Call buttons on card, and EditStudentSheet has WhatsApp next to Call',
     (tester) async {
       bool callTapped = false;
+      bool smsTapped = false;
       bool waTappedOnCard = false;
       bool historyTapped = false;
 
@@ -4650,7 +4651,7 @@ void main() {
               onLongPress: () {},
               onCall: () => callTapped = true,
               onWhatsApp: () => waTappedOnCard = true,
-              onSms: () {},
+              onSms: () => smsTapped = true,
               onNote: () => historyTapped = true,
               onSaveContact: () {},
             ),
@@ -4660,11 +4661,15 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byTooltip('Call student'), findsOneWidget);
+      expect(find.byTooltip('Send SMS'), findsOneWidget);
       expect(find.byTooltip('Call history'), findsOneWidget);
       expect(find.byTooltip('WhatsApp chat'), findsNothing);
 
       await tester.tap(find.byTooltip('Call student'));
       expect(callTapped, isTrue);
+
+      await tester.tap(find.byTooltip('Send SMS'));
+      expect(smsTapped, isTrue);
 
       await tester.tap(find.byTooltip('Call history'));
       expect(historyTapped, isTrue);
@@ -4690,6 +4695,37 @@ void main() {
       expect(waStudent?.name, student.name);
     },
   );
+
+  testWidgets('StudentCard keeps call and SMS actions visible at phone width', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StudentCard(
+            student: const Student(name: 'Saman Silva', phone: '0771234567'),
+            onTap: () {},
+            onLongPress: () {},
+            onCall: () {},
+            onWhatsApp: () {},
+            onSms: () {},
+            onNote: () {},
+            onSaveContact: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Call student'), findsOneWidget);
+    expect(find.byTooltip('Send SMS'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'EditStudentSheet displays student details summary card on log call screen',
