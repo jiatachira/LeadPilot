@@ -1258,6 +1258,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
       body: _activeTabIndex == 0
           ? SafeArea(
+              bottom: false,
               child: Stack(
           children: [
             Column(

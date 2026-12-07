@@ -3785,7 +3785,7 @@ void main() {
       await tester.tap(checkBtn);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('LeadPilot is up to date (v1.33.0).'), findsOneWidget);
+      expect(find.text('LeadPilot is up to date (v1.33.1).'), findsOneWidget);
 
       // Toggle Auto-check
       final switchFinder = find.byKey(const Key('auto_check_updates_switch'));
@@ -4436,9 +4436,9 @@ void main() {
   });
 
   test(
-    'Clean Architecture: exports all modular components and version is 1.33.0',
+    'Clean Architecture: exports all modular components and version is 1.33.1',
     () {
-      expect(kAppVersion, '1.33.0');
+      expect(kAppVersion, '1.33.1');
       final store = MemoryAppSettingsStore();
       expect(store, isNotNull);
       const student = Student(name: 'Enterprise Lead', phone: '0771234567');
@@ -5566,6 +5566,9 @@ void main() {
       // Floating pill uses BackdropFilter instead of standard Material NavigationBar
       expect(find.byType(NavigationBar), findsNothing);
       expect(find.byType(BackdropFilter), findsOneWidget);
+      // Leads tab SafeArea must keep bottom: false so content flows behind the floating pill
+      final leadsSafeAreas = tester.widgetList<SafeArea>(find.byType(SafeArea));
+      expect(leadsSafeAreas.any((sa) => sa.bottom == false && sa.top == true), isTrue);
       expect(find.text('Leads'), findsOneWidget);
       expect(find.text('Recents'), findsOneWidget);
 
