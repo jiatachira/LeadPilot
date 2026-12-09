@@ -567,6 +567,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       },
       onSelectSim: _showDefaultSimDialog,
       onSelectCallingApp: _showCallingAppDialog,
+      onOpenSmsInbox: () {
+        Navigator.of(context).push<void>(
+          MaterialPageRoute(builder: (_) => const SmsInboxScreen()),
+        );
+      },
     ));
   }
 
@@ -928,6 +933,7 @@ class _CallingSettingsSubPage extends StatefulWidget {
     required this.onDirectCallingChanged,
     required this.onSelectSim,
     required this.onSelectCallingApp,
+    required this.onOpenSmsInbox,
   });
 
   final bool directCalling;
@@ -938,6 +944,7 @@ class _CallingSettingsSubPage extends StatefulWidget {
   final ValueChanged<bool> onDirectCallingChanged;
   final VoidCallback onSelectSim;
   final VoidCallback onSelectCallingApp;
+  final VoidCallback onOpenSmsInbox;
 
   @override
   State<_CallingSettingsSubPage> createState() =>
@@ -948,6 +955,7 @@ class _CallingSettingsSubPageState extends State<_CallingSettingsSubPage>
     with WidgetsBindingObserver {
   late bool _directCalling = widget.directCalling;
   bool? _isDefaultDialer;
+  bool _isDefaultSmsApp = false;
   bool _autoRecord = false;
   bool _autoSpeakerRecording = false;
   String _storageLocation = 'music';
@@ -961,6 +969,7 @@ class _CallingSettingsSubPageState extends State<_CallingSettingsSubPage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _refreshDefaultDialerStatus();
+    _refreshDefaultSmsApp();
     _loadAutoRecordStatus();
     _loadStorageLocation();
     _loadRecordingSetupState();
@@ -976,6 +985,7 @@ class _CallingSettingsSubPageState extends State<_CallingSettingsSubPage>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _refreshDefaultDialerStatus();
+      _refreshDefaultSmsApp();
       _loadRecordingSetupState();
     }
   }
@@ -1266,6 +1276,53 @@ class _CallingSettingsSubPageState extends State<_CallingSettingsSubPage>
     await _refreshDefaultDialerStatus();
   }
 
+  Future<void> _refreshDefaultSmsApp() async {
+    try {
+      final isDefault = await SmsService.isDefaultSmsApp();
+      if (mounted) setState(() => _isDefaultSmsApp = isDefault);
+    } on MissingPluginException {
+      if (mounted) setState(() => _isDefaultSmsApp = false);
+    } on Exception catch (error) {
+      if (mounted) {
+        setState(() => _isDefaultSmsApp = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not check default messaging app: $error')),
+        );
+      }
+    }
+  }
+
+  Future<void> _requestDefaultSmsApp() async {
+    try {
+      final isDefault = await SmsService.requestDefaultSmsApp();
+      if (!mounted) return;
+      setState(() => _isDefaultSmsApp = isDefault);
+      if (!isDefault) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('LeadPilot was not set as the default messaging app.'),
+          ),
+        );
+      }
+    } on MissingPluginException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Default SMS apps are only supported on Android.'),
+          ),
+        );
+      }
+    } on Exception catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not set the default messaging app: $error'),
+          ),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -1361,6 +1418,39 @@ class _CallingSettingsSubPageState extends State<_CallingSettingsSubPage>
                           child: const Text('Set Default'),
                         ),
               onTap: _isDefaultDialer == true ? null : _requestDefaultDialer,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            color: theme.colorScheme.surfaceContainerLow,
+            child: ListTile(
+              leading: Icon(
+                Icons.sms_outlined,
+                color: _isDefaultSmsApp
+                    ? theme.colorScheme.primary
+                    : null,
+              ),
+              title: const Text('Default Messages App'),
+              subtitle: _isDefaultSmsApp
+                  ? const Text(
+                      'LeadPilot is your default SMS app — open your inbox and reply here',
+                    )
+                  : const Text(
+                      'Set LeadPilot as default to view SMS inbox and conversations',
+                    ),
+              trailing: _isDefaultSmsApp
+                  ? FilledButton.tonalIcon(
+                      onPressed: widget.onOpenSmsInbox,
+                      icon: const Icon(Icons.inbox_outlined, size: 18),
+                      label: const Text('Inbox'),
+                    )
+                  : FilledButton.tonal(
+                      onPressed: _requestDefaultSmsApp,
+                      child: const Text('Set Default'),
+                    ),
+              onTap: _isDefaultSmsApp == true
+                  ? widget.onOpenSmsInbox
+                  : _requestDefaultSmsApp,
             ),
           ),
           const SizedBox(height: 12),

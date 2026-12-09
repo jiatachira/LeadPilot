@@ -223,6 +223,44 @@ void main() {
     },
   );
 
+  test('SmsService reads SMS inbox and marks a message as read', () async {
+    final calls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SmsService.channel, (call) async {
+          calls.add(call);
+          if (call.method == 'getSmsMessages') {
+            return [
+              {
+                'id': 42,
+                'address': '+94701061244',
+                'body': 'Hello',
+                'date': 1796820000000,
+                'type': 1,
+                'read': false,
+                'threadId': 7,
+              },
+            ];
+          }
+          return true;
+        });
+
+    try {
+      final messages = await SmsService.getMessages();
+      await SmsService.markRead(42);
+
+      expect(messages.single['address'], '+94701061244');
+      expect(messages.single['threadId'], 7);
+      expect(calls.map((call) => call.method), [
+        'getSmsMessages',
+        'markSmsRead',
+      ]);
+      expect(calls.last.arguments, {'id': 42});
+    } finally {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SmsService.channel, null);
+    }
+  });
+
   test('allocates stable, distinct reminder notification IDs per phone', () {
     final firstId = allocateReminderNotificationId('0701061244', const {});
     final secondId = allocateReminderNotificationId('+94 70 106 1245', {
@@ -3850,7 +3888,7 @@ void main() {
       await tester.tap(checkBtn);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('LeadPilot is up to date (v1.33.4).'), findsOneWidget);
+      expect(find.text('LeadPilot is up to date (v1.33.5).'), findsOneWidget);
 
       // Toggle Auto-check
       final switchFinder = find.byKey(const Key('auto_check_updates_switch'));
@@ -4550,9 +4588,9 @@ void main() {
   });
 
   test(
-    'Clean Architecture: exports all modular components and version is 1.33.4',
+    'Clean Architecture: exports all modular components and version is 1.33.5',
     () {
-      expect(kAppVersion, '1.33.4');
+      expect(kAppVersion, '1.33.5');
       final store = MemoryAppSettingsStore();
       expect(store, isNotNull);
       const student = Student(name: 'Enterprise Lead', phone: '0771234567');
@@ -5062,8 +5100,15 @@ void main() {
       expect(defaultPhoneCard, findsOneWidget);
 
       final setDefaultBtn = find.text('Set Default');
-      expect(setDefaultBtn, findsOneWidget);
-      await tester.tap(setDefaultBtn);
+      final phoneAppSetDefaultButton = find.descendant(
+        of: find.ancestor(
+          of: defaultPhoneCard,
+          matching: find.byType(Card),
+        ).first,
+        matching: setDefaultBtn,
+      );
+      expect(phoneAppSetDefaultButton, findsOneWidget);
+      await tester.tap(phoneAppSetDefaultButton);
       await tester.pumpAndSettle();
 
       expect(requestDefaultDialerCalled, isTrue);
@@ -5072,6 +5117,122 @@ void main() {
           .setMockMethodCallHandler(CallerIdService.channel, null);
     },
   );
+
+  testWidgets(
+    'Calling settings can set LeadPilot as default Messages app and open inbox',
+    (tester) async {
+      bool defaultSmsApp = false;
+      bool requestedSmsRole = false;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SmsService.channel, (call) async {
+            switch (call.method) {
+              case 'isDefaultSmsApp':
+                return defaultSmsApp;
+              case 'requestDefaultSmsApp':
+                requestedSmsRole = true;
+                defaultSmsApp = true;
+                return true;
+              case 'getSmsMessages':
+                return const <Map<String, dynamic>>[];
+              default:
+                return null;
+            }
+          });
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(CallerIdService.channel, (call) async {
+            if (call.method == 'isDefaultDialer') return false;
+            return null;
+          });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SmsService.channel, null);
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(CallerIdService.channel, null);
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SettingsHubSheet(
+              themeMode: ThemeMode.system,
+              onThemeModeChanged: (_) async {},
+              isSheetConnected: true,
+              hasActiveFilters: false,
+              biometricEnabled: false,
+              onBiometricChanged: (_) async {},
+              settingsStore: MemoryAppSettingsStore(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Calling'));
+      await tester.pumpAndSettle();
+
+      final messagesCard = find.text('Default Messages App');
+      await tester.ensureVisible(messagesCard);
+      expect(messagesCard, findsOneWidget);
+      final setDefaultButtons = find.text('Set Default');
+      await tester.tap(setDefaultButtons.last);
+      await tester.pumpAndSettle();
+      expect(requestedSmsRole, isTrue);
+      expect(find.text('Inbox'), findsOneWidget);
+
+      await tester.tap(find.text('Inbox'));
+      await tester.pumpAndSettle();
+      expect(find.text('SMS Inbox'), findsOneWidget);
+      expect(find.text('No SMS messages yet'), findsOneWidget);
+    },
+  );
+
+  testWidgets('SMS conversation displays messages and sends a reply', (
+    tester,
+  ) async {
+    final calls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SmsService.channel, (call) async {
+          calls.add(call);
+          if (call.method == 'getSmsMessages') {
+            return [
+              {
+                'id': 42,
+                'address': '+94701061244',
+                'body': 'Are you available?',
+                'date': 1796820000000,
+                'type': 1,
+                'read': false,
+                'threadId': 7,
+              },
+            ];
+          }
+          return true;
+        });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SmsService.channel, null);
+    });
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: SmsConversationScreen(
+          address: '+94701061244',
+          initialMessage: 'Thanks, I will call you.',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Are you available?'), findsOneWidget);
+    await tester.tap(find.byTooltip('Send message'));
+    await tester.pumpAndSettle();
+
+    final sendCall = calls.singleWhere((call) => call.method == 'sendSms');
+    expect(sendCall.arguments, {
+      'phone': '+94701061244',
+      'message': 'Thanks, I will call you.',
+    });
+    expect(calls.any((call) => call.method == 'markSmsRead'), isTrue);
+  });
 
   testWidgets(
     'Settings Calling page displays Auto-Record Calls toggle and persists state',

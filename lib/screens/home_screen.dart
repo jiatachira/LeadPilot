@@ -67,6 +67,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Student? _pendingCallStudent;
   DateTime? _callStartedAt;
   bool _isDialpadOpen = false;
+  bool _isOpeningSmsScreen = false;
 
   @override
   void initState() {
@@ -80,6 +81,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       unawaited(_checkAndLogCallDuration());
       unawaited(_checkIncomingDialIntent());
+      unawaited(_checkIncomingSmsIntent());
     }
   }
 
@@ -91,6 +93,37 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         await _openDialpad(prefill: dialNumber);
       }
     } catch (_) {}
+  }
+
+  Future<void> _checkIncomingSmsIntent() async {
+    if (!mounted || _isOpeningSmsScreen) return;
+    try {
+      final request = await SmsService.consumeLaunchRequest();
+      if (!mounted) return;
+      final address = request['address']?.toString() ?? '';
+      if (request['openInbox'] == true) {
+        _isOpeningSmsScreen = true;
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(builder: (_) => const SmsInboxScreen()),
+        );
+      } else if (normalizeContactPhone(address).isNotEmpty) {
+        _isOpeningSmsScreen = true;
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => SmsConversationScreen(
+              address: address,
+              initialMessage: request['body']?.toString() ?? '',
+            ),
+          ),
+        );
+      }
+    } on PlatformException catch (error) {
+      debugPrint('Could not open SMS screen from intent: $error');
+    } on MissingPluginException {
+      return;
+    } finally {
+      _isOpeningSmsScreen = false;
+    }
   }
 
   Future<void> _loadInitialOfflineData() async {
@@ -136,6 +169,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // Handle tel: intent when launched as default dialer
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_checkIncomingDialIntent());
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_checkIncomingSmsIntent());
     });
   }
 

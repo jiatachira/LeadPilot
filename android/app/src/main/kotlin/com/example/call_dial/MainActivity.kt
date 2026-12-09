@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.CallLog
 import android.provider.Settings
+import android.provider.Telephony
 import android.telecom.TelecomManager
 import android.telephony.SmsManager
 import android.telephony.SubscriptionManager
@@ -35,6 +36,8 @@ class MainActivity : FlutterFragmentActivity() {
     private val callPermissionRequestCode = 2002
     private var pendingDefaultDialerResult: MethodChannel.Result? = null
     private val defaultDialerRequestCode = 2003
+    private var pendingDefaultSmsResult: MethodChannel.Result? = null
+    private val defaultSmsRequestCode = 2006
     private var pendingMicPermissionResult: MethodChannel.Result? = null
     private val micPermissionRequestCode = 2004
     private var pendingSpeechResult: MethodChannel.Result? = null
@@ -91,6 +94,152 @@ class MainActivity : FlutterFragmentActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, smsChannelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "isDefaultSmsApp" -> {
+                        result.success(Telephony.Sms.getDefaultSmsPackage(this) == packageName)
+                    }
+                    "requestDefaultSmsApp" -> {
+                        try {
+                            if (Telephony.Sms.getDefaultSmsPackage(this) == packageName) {
+                                result.success(true)
+                            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                val roleManager =
+                                    getSystemService(Context.ROLE_SERVICE) as? android.app.role.RoleManager
+                                if (roleManager?.isRoleAvailable(android.app.role.RoleManager.ROLE_SMS) == true) {
+                                    pendingDefaultSmsResult = result
+                                    startActivityForResult(
+                                        roleManager.createRequestRoleIntent(
+                                            android.app.role.RoleManager.ROLE_SMS
+                                        ),
+                                        defaultSmsRequestCode
+                                    )
+                                } else {
+                                    result.success(false)
+                                }
+                            } else {
+                                pendingDefaultSmsResult = result
+                                startActivityForResult(
+                                    Intent(Telephony.Sms.Intents.ACTION_CHANGE_DEFAULT).apply {
+                                        putExtra(
+                                            Telephony.Sms.Intents.EXTRA_PACKAGE_NAME,
+                                            packageName
+                                        )
+                                    },
+                                    defaultSmsRequestCode
+                                )
+                            }
+                        } catch (error: Exception) {
+                            pendingDefaultSmsResult = null
+                            result.error("SMS_ROLE_ERROR", error.message, null)
+                        }
+                    }
+                    "getSmsMessages" -> {
+                        if (Telephony.Sms.getDefaultSmsPackage(this) != packageName) {
+                            result.error(
+                                "SMS_ROLE_REQUIRED",
+                                "Set LeadPilot as the default messaging app to view SMS.",
+                                null
+                            )
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val messages = mutableListOf<Map<String, Any>>()
+                            contentResolver.query(
+                                Telephony.Sms.CONTENT_URI,
+                                arrayOf(
+                                    Telephony.Sms._ID,
+                                    Telephony.Sms.ADDRESS,
+                                    Telephony.Sms.BODY,
+                                    Telephony.Sms.DATE,
+                                    Telephony.Sms.TYPE,
+                                    Telephony.Sms.READ,
+                                    Telephony.Sms.THREAD_ID
+                                ),
+                                null,
+                                null,
+                                "${Telephony.Sms.DATE} DESC LIMIT 1000"
+                            )?.use { cursor ->
+                                val idIndex = cursor.getColumnIndexOrThrow(Telephony.Sms._ID)
+                                val addressIndex = cursor.getColumnIndexOrThrow(Telephony.Sms.ADDRESS)
+                                val bodyIndex = cursor.getColumnIndexOrThrow(Telephony.Sms.BODY)
+                                val dateIndex = cursor.getColumnIndexOrThrow(Telephony.Sms.DATE)
+                                val typeIndex = cursor.getColumnIndexOrThrow(Telephony.Sms.TYPE)
+                                val readIndex = cursor.getColumnIndexOrThrow(Telephony.Sms.READ)
+                                val threadIndex = cursor.getColumnIndexOrThrow(Telephony.Sms.THREAD_ID)
+                                while (cursor.moveToNext()) {
+                                    messages.add(
+                                        mapOf(
+                                            "id" to cursor.getLong(idIndex),
+                                            "address" to (cursor.getString(addressIndex) ?: ""),
+                                            "body" to (cursor.getString(bodyIndex) ?: ""),
+                                            "date" to cursor.getLong(dateIndex),
+                                            "type" to cursor.getInt(typeIndex),
+                                            "read" to (cursor.getInt(readIndex) != 0),
+                                            "threadId" to cursor.getLong(threadIndex)
+                                        )
+                                    )
+                                }
+                            }
+                            result.success(messages)
+                        } catch (error: Exception) {
+                            result.error("SMS_INBOX_ERROR", error.message, null)
+                        }
+                    }
+                    "markSmsRead" -> {
+                        if (Telephony.Sms.getDefaultSmsPackage(this) != packageName) {
+                            result.error(
+                                "SMS_ROLE_REQUIRED",
+                                "Set LeadPilot as the default messaging app to update SMS.",
+                                null
+                            )
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val messageId = call.argument<Number>("id")?.toLong()
+                            if (messageId == null) {
+                                result.error("INVALID_SMS_ID", "SMS id is required.", null)
+                                return@setMethodCallHandler
+                            }
+                            val values = android.content.ContentValues().apply {
+                                put(Telephony.Sms.READ, 1)
+                                put(Telephony.Sms.SEEN, 1)
+                            }
+                            val count = contentResolver.update(
+                                Uri.withAppendedPath(Telephony.Sms.CONTENT_URI, messageId.toString()),
+                                values,
+                                null,
+                                null
+                            )
+                            result.success(count > 0)
+                        } catch (error: Exception) {
+                            result.error("SMS_READ_ERROR", error.message, null)
+                        }
+                    }
+                    "consumeSmsLaunchRequest" -> {
+                        val currentIntent = intent
+                        val address = if (
+                            currentIntent?.data?.scheme in
+                            listOf("sms", "smsto", "mms", "mmsto")
+                        ) {
+                            currentIntent?.data?.schemeSpecificPart.orEmpty()
+                        } else {
+                            ""
+                        }
+                        val openInbox = currentIntent?.getBooleanExtra(
+                            "open_sms_inbox",
+                            false
+                        ) == true
+                        val body = currentIntent?.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+                        currentIntent?.removeExtra("open_sms_inbox")
+                        currentIntent?.data = null
+                        currentIntent?.removeExtra(Intent.EXTRA_TEXT)
+                        result.success(
+                            mapOf(
+                                "openInbox" to openInbox,
+                                "address" to address,
+                                "body" to body
+                            )
+                        )
+                    }
                     "sendSms" -> {
                         val phone = call.argument<String>("phone")?.trim().orEmpty()
                         val message = call.argument<String>("message")?.trim().orEmpty()
@@ -759,6 +908,11 @@ class MainActivity : FlutterFragmentActivity() {
         } else if (requestCode == defaultDialerRequestCode) {
             pendingDefaultDialerResult?.success(LeadPilotCallManager.isDefaultDialer(this))
             pendingDefaultDialerResult = null
+        } else if (requestCode == defaultSmsRequestCode) {
+            pendingDefaultSmsResult?.success(
+                Telephony.Sms.getDefaultSmsPackage(this) == packageName
+            )
+            pendingDefaultSmsResult = null
         }
     }
 
@@ -887,14 +1041,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     private fun sendSms(phone: String, message: String, result: MethodChannel.Result) {
         try {
-            @Suppress("DEPRECATION")
-            val smsManager = SmsManager.getDefault()
-            val parts = smsManager.divideMessage(message)
-            if (parts.size > 1) {
-                smsManager.sendMultipartTextMessage(phone, null, parts, null, null)
-            } else {
-                smsManager.sendTextMessage(phone, null, message, null, null)
-            }
+            LeadPilotSms.sendAndRecord(this, phone, message)
             result.success(true)
         } catch (error: SecurityException) {
             result.error("SMS_PERMISSION_DENIED", error.message, null)
