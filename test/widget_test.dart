@@ -3888,7 +3888,7 @@ void main() {
       await tester.tap(checkBtn);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('LeadPilot is up to date (v1.33.5).'), findsOneWidget);
+      expect(find.text('LeadPilot is up to date (v1.33.6).'), findsOneWidget);
 
       // Toggle Auto-check
       final switchFinder = find.byKey(const Key('auto_check_updates_switch'));
@@ -4588,9 +4588,9 @@ void main() {
   });
 
   test(
-    'Clean Architecture: exports all modular components and version is 1.33.5',
+    'Clean Architecture: exports all modular components and version is 1.33.6',
     () {
-      expect(kAppVersion, '1.33.5');
+      expect(kAppVersion, '1.33.6');
       final store = MemoryAppSettingsStore();
       expect(store, isNotNull);
       const student = Student(name: 'Enterprise Lead', phone: '0771234567');
@@ -5180,7 +5180,7 @@ void main() {
 
       await tester.tap(find.text('Inbox'));
       await tester.pumpAndSettle();
-      expect(find.text('SMS Inbox'), findsOneWidget);
+      expect(find.text('Messages'), findsOneWidget);
       expect(find.text('No SMS messages yet'), findsOneWidget);
     },
   );
@@ -5392,7 +5392,7 @@ void main() {
   );
 
   testWidgets(
-    'HomeScreen switches between Leads and Recents tabs via bottom navigation',
+    'HomeScreen switches between Leads, Recents, and Messages tabs',
     (tester) async {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(CallerIdService.channel, (call) async {
@@ -5401,9 +5401,23 @@ void main() {
             if (call.method == 'listRecordings') return [];
             return null;
           });
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SmsService.channel, (call) async {
+            if (call.method == 'consumeSmsLaunchRequest') {
+              return {
+                'openInbox': false,
+                'address': '',
+                'body': '',
+              };
+            }
+            if (call.method == 'getSmsMessages') return const [];
+            return null;
+          });
       addTearDown(() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
             .setMockMethodCallHandler(CallerIdService.channel, null);
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SmsService.channel, null);
       });
 
       await tester.pumpWidget(testApp());
@@ -5416,6 +5430,7 @@ void main() {
 
       expect(find.text('Leads'), findsOneWidget);
       expect(find.text('Recents'), findsOneWidget);
+      expect(find.text('Messages'), findsOneWidget);
 
       await tester.tap(find.text('Recents'));
       await tester.pumpAndSettle();
@@ -5423,6 +5438,10 @@ void main() {
       expect(find.text('Recent Calls'), findsOneWidget);
       expect(find.text('No recent calls'), findsOneWidget);
       expect(find.byIcon(Icons.dialpad_rounded), findsOneWidget);
+
+      await tester.tap(find.text('Messages'));
+      await tester.pumpAndSettle();
+      expect(find.text('No SMS messages yet'), findsOneWidget);
 
       await tester.tap(find.text('Leads'));
       await tester.pumpAndSettle();
@@ -5846,7 +5865,7 @@ void main() {
   );
 
   testWidgets(
-    'HomeScreen renders floating frosted-glass pill navigation for Leads and Recents',
+    'HomeScreen renders floating navigation for Leads, Recents, and Messages',
     (tester) async {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(CallerIdService.channel, (call) async {
@@ -5879,6 +5898,7 @@ void main() {
       );
       expect(find.text('Leads'), findsOneWidget);
       expect(find.text('Recents'), findsOneWidget);
+      expect(find.text('Messages'), findsOneWidget);
 
       await tester.tap(find.text('Recents'));
       await tester.pumpAndSettle();

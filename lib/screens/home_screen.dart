@@ -1458,13 +1458,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ],
     ),
   )
-          : RecentsScreen(
+          : _activeTabIndex == 1
+          ? RecentsScreen(
               students: _students,
               onOpenStudent: _editStudent,
               onCallNumber: _callRawPhoneNumber,
               onOpenDialpad: _openDialpad,
               onAddStudentWithPhone: (_) => _addStudent(),
-            ),
+            )
+          : const SmsInboxScreen(),
       bottomNavigationBar: _isSelectionMode
           ? Container(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
@@ -2481,11 +2483,16 @@ class _FloatingBottomNavBar extends StatelessWidget {
                       AnimatedAlign(
                         duration: const Duration(milliseconds: 260),
                         curve: Curves.easeOutCubic,
-                        alignment: selectedIndex == 0
-                            ? Alignment.centerLeft
-                            : Alignment.centerRight,
+                        alignment: Alignment(
+                          selectedIndex == 0
+                              ? -1
+                              : selectedIndex == 1
+                              ? 0
+                              : 1,
+                          0,
+                        ),
                         child: FractionallySizedBox(
-                          widthFactor: 0.5,
+                          widthFactor: 1 / 3,
                           heightFactor: 1.0,
                           child: Container(
                             decoration: BoxDecoration(
@@ -2514,6 +2521,13 @@ class _FloatingBottomNavBar extends StatelessWidget {
                             label: 'Recents',
                             selected: selectedIndex == 1,
                             onTap: () => onDestinationSelected(1),
+                          ),
+                          _FloatingNavItem(
+                            icon: Icons.sms_outlined,
+                            selectedIcon: Icons.sms_rounded,
+                            label: 'Messages',
+                            selected: selectedIndex == 2,
+                            onTap: () => onDestinationSelected(2),
                           ),
                         ],
                       ),

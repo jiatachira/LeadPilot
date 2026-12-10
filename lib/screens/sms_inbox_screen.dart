@@ -82,7 +82,7 @@ class _SmsInboxScreenState extends State<SmsInboxScreen> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('SMS Inbox'),
+        title: const Text('Messages'),
         actions: [
           IconButton(
             tooltip: 'Refresh messages',
