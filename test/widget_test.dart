@@ -3888,7 +3888,7 @@ void main() {
       await tester.tap(checkBtn);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('LeadPilot is up to date (v1.33.6).'), findsOneWidget);
+      expect(find.text('LeadPilot is up to date (v1.33.7).'), findsOneWidget);
 
       // Toggle Auto-check
       final switchFinder = find.byKey(const Key('auto_check_updates_switch'));
@@ -4588,9 +4588,9 @@ void main() {
   });
 
   test(
-    'Clean Architecture: exports all modular components and version is 1.33.6',
+    'Clean Architecture: exports all modular components and version is 1.33.7',
     () {
-      expect(kAppVersion, '1.33.6');
+      expect(kAppVersion, '1.33.7');
       final store = MemoryAppSettingsStore();
       expect(store, isNotNull);
       const student = Student(name: 'Enterprise Lead', phone: '0771234567');
