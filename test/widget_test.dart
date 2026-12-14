@@ -2413,6 +2413,56 @@ void main() {
         .setMockMethodCallHandler(CallerIdService.channel, null);
   });
 
+  test('CallerIdService forwards the selected SIM slot to Android', () async {
+    MethodCall? directCall;
+    var shouldFail = false;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(CallerIdService.channel, (call) async {
+          if (call.method == 'directCall') {
+            directCall = call;
+            if (shouldFail) {
+              throw PlatformException(
+                code: 'SIM_SELECTION_ERROR',
+                message: 'Android could not find the selected SIM.',
+              );
+            }
+            return true;
+          }
+          return null;
+        });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(CallerIdService.channel, null);
+    });
+
+    expect(
+      await CallerIdService.directCall(
+        phone: '+94771234567',
+        simSlot: 1,
+        name: 'Student',
+      ),
+      isTrue,
+    );
+    expect(directCall?.arguments, {
+      'phone': '+94771234567',
+      'simSlot': 1,
+      'name': 'Student',
+      'callingAppPackage': null,
+    });
+
+    shouldFail = true;
+    await expectLater(
+      CallerIdService.directCall(phone: '+94771234567', simSlot: 1),
+      throwsA(
+        isA<PlatformException>().having(
+          (error) => error.code,
+          'code',
+          'SIM_SELECTION_ERROR',
+        ),
+      ),
+    );
+  });
+
   testWidgets(
     'Settings displays Incoming Caller ID toggle, test popup, and v1.11.1',
     (tester) async {
@@ -3888,7 +3938,7 @@ void main() {
       await tester.tap(checkBtn);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('LeadPilot is up to date (v1.33.7).'), findsOneWidget);
+      expect(find.text('LeadPilot is up to date (v1.33.8).'), findsOneWidget);
 
       // Toggle Auto-check
       final switchFinder = find.byKey(const Key('auto_check_updates_switch'));
@@ -4588,9 +4638,9 @@ void main() {
   });
 
   test(
-    'Clean Architecture: exports all modular components and version is 1.33.7',
+    'Clean Architecture: exports all modular components and version is 1.33.8',
     () {
-      expect(kAppVersion, '1.33.7');
+      expect(kAppVersion, '1.33.8');
       final store = MemoryAppSettingsStore();
       expect(store, isNotNull);
       const student = Student(name: 'Enterprise Lead', phone: '0771234567');

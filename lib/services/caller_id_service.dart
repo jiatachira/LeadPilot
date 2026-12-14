@@ -257,8 +257,6 @@ class CallerIdService {
       return res ?? false;
     } on MissingPluginException {
       return false;
-    } catch (_) {
-      return false;
     }
   }
 

@@ -602,18 +602,66 @@ class MainActivity : FlutterFragmentActivity() {
                             val callingAppPackage = call.argument<String>("callingAppPackage")
                             val telecomManager = getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
 
-                            // Find matching PhoneAccountHandle if simSlot is specified
+                            // PhoneAccountHandle IDs for SIM accounts are subscription IDs,
+                            // not slot numbers or list positions.
                             var selectedAccount: android.telecom.PhoneAccountHandle? = null
-                            if (simSlot >= 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && telecomManager != null) {
-                                try {
-                                    if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED) {
-                                        val phoneAccounts = telecomManager.callCapablePhoneAccounts
-                                        if (simSlot < phoneAccounts.size) {
-                                            selectedAccount = phoneAccounts.firstOrNull { it.id.contains(simSlot.toString()) }
-                                                ?: phoneAccounts[simSlot]
-                                        }
+                            if (simSlot >= 0) {
+                                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+                                    telecomManager == null ||
+                                    ContextCompat.checkSelfPermission(
+                                        this,
+                                        Manifest.permission.READ_PHONE_STATE
+                                    ) != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    result.error(
+                                        "SIM_SELECTION_ERROR",
+                                        "Cannot verify the selected SIM. Check phone permissions and try again.",
+                                        null
+                                    )
+                                    return@setMethodCallHandler
+                                }
+
+                                val subscriptionManager =
+                                    getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE)
+                                        as? SubscriptionManager
+                                val selectedSubscription = subscriptionManager
+                                    ?.activeSubscriptionInfoList
+                                    ?.firstOrNull { it.simSlotIndex == simSlot }
+                                if (selectedSubscription == null) {
+                                    result.error(
+                                        "SIM_SELECTION_ERROR",
+                                        "SIM ${simSlot + 1} is no longer available. Select an active SIM and try again.",
+                                        null
+                                    )
+                                    return@setMethodCallHandler
+                                }
+
+                                selectedAccount = telecomManager.callCapablePhoneAccounts
+                                    .firstOrNull {
+                                        it.id == selectedSubscription.subscriptionId.toString()
                                     }
-                                } catch (_: Exception) {}
+                                if (selectedAccount == null) {
+                                    result.error(
+                                        "SIM_SELECTION_ERROR",
+                                        "Android could not find a calling account for SIM ${simSlot + 1}.",
+                                        null
+                                    )
+                                    return@setMethodCallHandler
+                                }
+                            }
+
+                            selectedAccount?.let { account ->
+                                telecomManager!!.placeCall(
+                                    Uri.fromParts("tel", cleanPhone, null),
+                                    android.os.Bundle().apply {
+                                        putParcelable(
+                                            TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE,
+                                            account
+                                        )
+                                    }
+                                )
+                                result.success(true)
+                                return@setMethodCallHandler
                             }
 
                             val shouldPlaceDirectly = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
@@ -622,11 +670,10 @@ class MainActivity : FlutterFragmentActivity() {
                                 (callingAppPackage.isNullOrEmpty() || callingAppPackage == "auto" || callingAppPackage == packageName)
 
                             if (shouldPlaceDirectly) {
-                                val extras = android.os.Bundle()
-                                if (selectedAccount != null) {
-                                    extras.putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, selectedAccount)
-                                }
-                                telecomManager!!.placeCall(Uri.fromParts("tel", cleanPhone, null), extras)
+                                telecomManager!!.placeCall(
+                                    Uri.fromParts("tel", cleanPhone, null),
+                                    android.os.Bundle()
+                                )
                                 result.success(true)
                                 return@setMethodCallHandler
                             }

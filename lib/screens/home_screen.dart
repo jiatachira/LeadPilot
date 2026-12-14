@@ -1839,12 +1839,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final cleanPhone = phone.trim();
     if (cleanPhone.isEmpty) return;
     try {
+      var preferredSlot = await _settingsStore.readPreferredSimSlot();
       var hasPermission = await CallerIdService.hasCallPhonePermission();
       if (!hasPermission) {
         hasPermission = await CallerIdService.requestCallPhonePermission();
       }
       if (hasPermission) {
-        int preferredSlot = await _settingsStore.readPreferredSimSlot();
         if (preferredSlot == -1) {
           final simSlots = await CallerIdService.getSimSlots();
           if (simSlots.length > 1 && mounted) {
@@ -1862,6 +1862,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           name: cleanPhone,
         );
         if (success) return;
+        if (preferredSlot >= 0) {
+          if (mounted) {
+            _showMessage(
+              'Could not place the call using SIM ${preferredSlot + 1}.',
+            );
+          }
+          return;
+        }
+      } else if (preferredSlot >= 0) {
+        if (mounted) {
+          _showMessage(
+            'Phone permission is required to call using SIM ${preferredSlot + 1}.',
+          );
+        }
+        return;
       }
 
       final isDefault = await CallerIdService.isDefaultDialer();
@@ -1875,6 +1890,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (!launched && mounted) {
         _showMessage('Could not open dialer for $cleanPhone');
       }
+    } on PlatformException catch (error) {
+      if (mounted) {
+        _showMessage(error.message ?? 'Could not start the call.');
+      }
     } on Exception catch (error) {
       if (mounted) _showMessage('Could not start the call: $error');
     }
@@ -1883,14 +1902,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _callStudent(Student student) async {
     try {
       final directCalling = await _settingsStore.readDirectCalling();
-      if (directCalling) {
+      var preferredSlot = await _settingsStore.readPreferredSimSlot();
+      if (directCalling || preferredSlot >= 0) {
         var hasPermission = await CallerIdService.hasCallPhonePermission();
         if (!hasPermission) {
           hasPermission = await CallerIdService.requestCallPhonePermission();
         }
 
         if (hasPermission) {
-          int preferredSlot = await _settingsStore.readPreferredSimSlot();
           if (preferredSlot == -1) {
             final simSlots = await CallerIdService.getSimSlots();
             if (simSlots.length > 1 && mounted) {
@@ -1900,16 +1919,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             }
           }
 
-          String preferredApp =
-              await _settingsStore.readPreferredCallingApp();
-          final isDefault = await CallerIdService.isDefaultDialer();
-          if (preferredApp.isEmpty && !isDefault) {
-            final callingApps = await CallerIdService.getCallingApps();
-            if (callingApps.length > 1 && mounted) {
-              final chosenApp =
-                  await _showCallingAppChoiceSheet(student, callingApps);
-              if (chosenApp == null) return;
-              preferredApp = chosenApp;
+          var preferredApp = '';
+          if (preferredSlot < 0) {
+            preferredApp = await _settingsStore.readPreferredCallingApp();
+            final isDefault = await CallerIdService.isDefaultDialer();
+            if (preferredApp.isEmpty && !isDefault) {
+              final callingApps = await CallerIdService.getCallingApps();
+              if (callingApps.length > 1 && mounted) {
+                final chosenApp =
+                    await _showCallingAppChoiceSheet(student, callingApps);
+                if (chosenApp == null) return;
+                preferredApp = chosenApp;
+              }
             }
           }
 
@@ -1924,10 +1945,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           );
 
           if (!success && mounted) {
+            if (preferredSlot >= 0) {
+              _showMessage(
+                'Could not place the call using SIM ${preferredSlot + 1}.',
+              );
+              return;
+            }
             final launched = await launchUrl(Uri.parse('tel:${student.phone}'));
             if (!launched && mounted) {
               _showMessage('Could not initiate call for ${student.name}.');
             }
+          }
+          return;
+        }
+        if (preferredSlot >= 0) {
+          if (mounted) {
+            _showMessage(
+              'Phone permission is required to call using SIM ${preferredSlot + 1}.',
+            );
           }
           return;
         }
@@ -1938,6 +1973,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final launched = await launchUrl(Uri.parse('tel:${student.phone}'));
       if (!launched && mounted) {
         _showMessage('Could not open the phone dialer for ${student.name}.');
+      }
+    } on PlatformException catch (error) {
+      if (mounted) {
+        _showMessage(error.message ?? 'Could not start the call.');
       }
     } on Exception catch (error) {
       if (mounted) _showMessage('Could not start the call: $error');
