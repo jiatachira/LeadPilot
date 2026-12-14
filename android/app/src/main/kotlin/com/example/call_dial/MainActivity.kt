@@ -16,6 +16,7 @@ import android.provider.Telephony
 import android.telecom.TelecomManager
 import android.telephony.SmsManager
 import android.telephony.SubscriptionManager
+import android.telephony.TelephonyManager
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -602,8 +603,6 @@ class MainActivity : FlutterFragmentActivity() {
                             val callingAppPackage = call.argument<String>("callingAppPackage")
                             val telecomManager = getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
 
-                            // PhoneAccountHandle IDs for SIM accounts are subscription IDs,
-                            // not slot numbers or list positions.
                             var selectedAccount: android.telecom.PhoneAccountHandle? = null
                             if (simSlot >= 0) {
                                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
@@ -636,9 +635,20 @@ class MainActivity : FlutterFragmentActivity() {
                                     return@setMethodCallHandler
                                 }
 
+                                val telephonyManager =
+                                    getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
                                 selectedAccount = telecomManager.callCapablePhoneAccounts
-                                    .firstOrNull {
-                                        it.id == selectedSubscription.subscriptionId.toString()
+                                    .firstOrNull { account ->
+                                        val accountSubscriptionId =
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                                                telephonyManager != null
+                                            ) {
+                                                telephonyManager.getSubscriptionId(account)
+                                            } else {
+                                                account.id.toIntOrNull()
+                                                    ?: SubscriptionManager.INVALID_SUBSCRIPTION_ID
+                                            }
+                                        accountSubscriptionId == selectedSubscription.subscriptionId
                                     }
                                 if (selectedAccount == null) {
                                     result.error(
