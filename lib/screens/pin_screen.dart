@@ -500,26 +500,7 @@ class _BrandHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Container(
-          height: 76,
-          width: 76,
-          decoration: BoxDecoration(
-            gradient: _brandGradient,
-            borderRadius: BorderRadius.circular(24),
-            boxShadow: [
-              BoxShadow(
-                color: _green.withValues(alpha: 0.32),
-                blurRadius: 24,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          child: const Icon(
-            Icons.school_rounded,
-            color: Colors.white,
-            size: 38,
-          ),
-        ),
+        const LeadPilotAppIcon(size: 80),
         const SizedBox(height: 16),
         Text(
           'LeadPilot',

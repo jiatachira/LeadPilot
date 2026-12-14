@@ -30,6 +30,8 @@ class _RecentsScreenState extends State<RecentsScreen> {
   List<Map<String, dynamic>> _callLogs = [];
   List<Map<String, dynamic>> _recordings = [];
   _RecentsFilter _filter = _RecentsFilter.all;
+  final _searchController = TextEditingController();
+  String _query = '';
   bool _isLoading = true;
   String? _playingPath;
   bool _isPlaying = false;
@@ -44,6 +46,7 @@ class _RecentsScreenState extends State<RecentsScreen> {
   @override
   void dispose() {
     _playbackPollTimer?.cancel();
+    _searchController.dispose();
     CallerIdService.stopPlayback();
     super.dispose();
   }
@@ -193,21 +196,38 @@ class _RecentsScreenState extends State<RecentsScreen> {
   }
 
   List<Map<String, dynamic>> get _filtered {
+    final List<Map<String, dynamic>> matches;
     switch (_filter) {
       case _RecentsFilter.missed:
-        return _callLogs
+        matches = _callLogs
             .where((l) => l['type'] == 'missed' || l['type'] == 'rejected')
             .toList();
+        break;
       case _RecentsFilter.recorded:
-        return _callLogs.where((l) {
+        matches = _callLogs.where((l) {
           final phone = l['phone'] as String? ?? '';
           final ts = (l['timestamp'] as num?)?.toInt() ?? 0;
           final dur = (l['duration'] as num?)?.toInt() ?? 0;
           return _recordingForCall(phone, ts, dur) != null;
         }).toList();
+        break;
       case _RecentsFilter.all:
-        return _callLogs;
+        matches = _callLogs;
+        break;
     }
+    final query = _query.trim().toLowerCase();
+    if (query.isEmpty) return matches;
+    return matches.where((log) {
+      final phone = log['phone'] as String? ?? '';
+      final student = _matchStudent(phone);
+      final haystack = [
+        phone,
+        student?.name ?? '',
+        student?.callStatus ?? '',
+        log['type'] as String? ?? '',
+      ].join(' ').toLowerCase();
+      return haystack.contains(query);
+    }).toList();
   }
 
   String _formatDuration(int seconds) {
@@ -337,12 +357,65 @@ class _RecentsScreenState extends State<RecentsScreen> {
                 ),
               ],
               bottom: PreferredSize(
-                preferredSize: const Size.fromHeight(56),
+                preferredSize: const Size.fromHeight(116),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                  child: Row(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      for (final f in _RecentsFilter.values)
+                      TextField(
+                        controller: _searchController,
+                        onChanged: (value) => setState(() => _query = value),
+                        style: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        decoration: InputDecoration(
+                          hintText: 'Search calls by name, number or status',
+                          isDense: true,
+                          prefixIcon: const Icon(Icons.search_rounded),
+                          suffixIcon: _query.isEmpty
+                              ? null
+                              : IconButton(
+                                  tooltip: 'Clear call search',
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() => _query = '');
+                                  },
+                                  icon: const Icon(Icons.close_rounded),
+                                ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 12,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(999),
+                            borderSide: BorderSide(
+                              color: theme.brightness == Brightness.dark
+                                  ? Colors.white.withValues(alpha: 0.1)
+                                  : const Color(0xFFE5EAF0),
+                            ),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(999),
+                            borderSide: BorderSide(
+                              color: theme.brightness == Brightness.dark
+                                  ? Colors.white.withValues(alpha: 0.1)
+                                  : const Color(0xFFE5EAF0),
+                            ),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(999),
+                            borderSide: const BorderSide(
+                              color: _green,
+                              width: 1.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          for (final f in _RecentsFilter.values)
                         Padding(
                           padding: const EdgeInsets.only(right: 8),
                           child: FilterChip(
@@ -376,6 +449,8 @@ class _RecentsScreenState extends State<RecentsScreen> {
                                 : Colors.white,
                           ),
                         ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
@@ -389,9 +464,11 @@ class _RecentsScreenState extends State<RecentsScreen> {
               SliverFillRemaining(
                 child: _EmptyState(
                   icon: Icons.phone_missed_rounded,
-                  title: _filter == _RecentsFilter.all
-                      ? 'No recent calls'
-                      : 'No calls match this filter',
+                  title: _query.trim().isNotEmpty
+                      ? 'No calls match your search'
+                      : (_filter == _RecentsFilter.all
+                            ? 'No recent calls'
+                            : 'No calls match this filter'),
                   message: 'Your call history and recordings will appear here.',
                 ),
               )

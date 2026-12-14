@@ -1210,13 +1210,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   fontSize: 19,
                 ),
               )
-            : const Text(
-                'LeadPilot',
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 23,
-                  letterSpacing: -0.6,
-                ),
+            : const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  LeadPilotAppIcon(size: 30, showGlow: false),
+                  SizedBox(width: 10),
+                  Text(
+                    'LeadPilot',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 23,
+                      letterSpacing: -0.6,
+                    ),
+                  ),
+                ],
               ),
         actions: _isSelectionMode
             ? [
@@ -1562,6 +1569,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             },
                             onSaveContact: () =>
                                 _saveStudentContact(students[index]),
+                            onShare: () => _shareStudent(students[index]),
                           ),
                         ),
                 ),
@@ -2447,6 +2455,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     Navigator.pop(sheetContext, _StudentCardAction.edit),
               ),
               ListTile(
+                leading: const Icon(Icons.share_rounded),
+                title: const Text('Share lead'),
+                subtitle: const Text('Name, contact and latest comment'),
+                onTap: () =>
+                    Navigator.pop(sheetContext, _StudentCardAction.share),
+              ),
+              ListTile(
                 leading: const Icon(Icons.checklist_rounded),
                 title: const Text('Select multiple'),
                 subtitle: const Text('Select contacts to save or export'),
@@ -2468,6 +2483,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       case _StudentCardAction.selectMultiple:
         _startSelection(student);
         break;
+      case _StudentCardAction.share:
+        await _shareStudent(student);
+        break;
+    }
+  }
+
+  /// Shares a short lead summary: name, contact number, the latest comment,
+  /// and a compact digest of earlier comments when any exist.
+  Future<void> _shareStudent(Student student) async {
+    try {
+      await SharePlus.instance.share(
+        ShareParams(
+          text: buildLeadShareText(student),
+          subject: 'LeadPilot lead · ${student.name}',
+        ),
+      );
+    } on Exception catch (error) {
+      if (mounted) _showMessage('Could not share this lead: $error');
     }
   }
 

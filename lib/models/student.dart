@@ -245,3 +245,53 @@ class Student {
   }
 }
 
+/// Builds the text shared for a lead: name, contact number, the latest
+/// comment, and a short digest of earlier comments when present.
+String buildLeadShareText(Student student) {
+  final comments = <String>[];
+  for (final attempt in student.attempts) {
+    final comment = attempt.comment.trim();
+    if (comment.isEmpty) continue;
+    final when = attempt.dateTime.trim();
+    comments.add(when.isEmpty ? comment : '$when · $comment');
+  }
+  for (final entry in student.commentHistory) {
+    final comment = entry.trim();
+    if (comment.isNotEmpty) comments.add(comment);
+  }
+
+  final latest = student.comment.trim().isNotEmpty
+      ? student.comment.trim()
+      : (comments.isNotEmpty ? comments.last : '');
+  final earlier = <String>[];
+  for (final comment in comments) {
+    if (comment == latest || earlier.contains(comment)) continue;
+    earlier.add(comment);
+  }
+
+  final buffer = StringBuffer()
+    ..writeln('LeadPilot lead')
+    ..writeln('Name: ${student.name}')
+    ..writeln('Contact: ${student.phone}');
+  if (student.callStatus.trim().isNotEmpty) {
+    buffer.writeln('Status: ${student.callStatus.trim()}');
+  }
+  if (latest.isNotEmpty) {
+    buffer.writeln('Last comment: $latest');
+  }
+  if (earlier.isNotEmpty) {
+    final recentEarlier = earlier.length > 3
+        ? earlier.sublist(earlier.length - 3)
+        : earlier;
+    buffer.writeln('Previous comments (${earlier.length}):');
+    for (final comment in recentEarlier) {
+      final singleLine = comment.replaceAll(RegExp(r'\s+'), ' ').trim();
+      final preview = singleLine.length > 100
+          ? '${singleLine.substring(0, 97)}...'
+          : singleLine;
+      buffer.writeln('• $preview');
+    }
+  }
+  return buffer.toString().trim();
+}
+

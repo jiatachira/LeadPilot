@@ -26,7 +26,7 @@ class LeadPilotAppIcon extends StatelessWidget {
                   offset: const Offset(0, 4),
                 ),
                 BoxShadow(
-                  color: const Color(0xFF4285F4).withValues(alpha: 0.18),
+                  color: const Color(0xFF1D4ED8).withValues(alpha: 0.22),
                   blurRadius: size * 0.35,
                   spreadRadius: 1,
                   offset: const Offset(0, 6),

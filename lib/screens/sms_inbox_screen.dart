@@ -9,6 +9,8 @@ class SmsInboxScreen extends StatefulWidget {
 
 class _SmsInboxScreenState extends State<SmsInboxScreen> {
   List<_SmsMessage> _messages = const [];
+  final _searchController = TextEditingController();
+  String _query = '';
   bool _isLoading = true;
   String? _error;
 
@@ -16,6 +18,12 @@ class _SmsInboxScreenState extends State<SmsInboxScreen> {
   void initState() {
     super.initState();
     _loadMessages();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadMessages() async {
@@ -68,6 +76,19 @@ class _SmsInboxScreenState extends State<SmsInboxScreen> {
     }).toList()..sort((a, b) => b.latest.date.compareTo(a.latest.date));
   }
 
+  List<_SmsConversation> get _visibleConversations {
+    final query = _query.trim().toLowerCase();
+    final conversations = _conversations;
+    if (query.isEmpty) return conversations;
+    return conversations.where((conversation) {
+      final haystack = [
+        conversation.address,
+        conversation.latest.body,
+      ].join(' ').toLowerCase();
+      return haystack.contains(query);
+    }).toList();
+  }
+
   Future<void> _openConversation(_SmsConversation conversation) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
@@ -80,6 +101,8 @@ class _SmsInboxScreenState extends State<SmsInboxScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final visibleConversations = _visibleConversations;
     return Scaffold(
       appBar: AppBar(
         title: const Text(
@@ -97,6 +120,56 @@ class _SmsInboxScreenState extends State<SmsInboxScreen> {
             icon: const Icon(Icons.refresh_rounded),
           ),
         ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(60),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            child: TextField(
+              controller: _searchController,
+              onChanged: (value) => setState(() => _query = value),
+              style: const TextStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w600,
+              ),
+              decoration: InputDecoration(
+                hintText: 'Search messages by number or text',
+                isDense: true,
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear message search',
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _query = '');
+                        },
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(999),
+                  borderSide: BorderSide(
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.1)
+                        : const Color(0xFFE5EAF0),
+                  ),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(999),
+                  borderSide: BorderSide(
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.1)
+                        : const Color(0xFFE5EAF0),
+                  ),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(999),
+                  borderSide: const BorderSide(color: _green, width: 1.5),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
@@ -104,15 +177,21 @@ class _SmsInboxScreenState extends State<SmsInboxScreen> {
           ? _SmsInboxError(message: _error!, onRetry: _loadMessages)
           : _conversations.isEmpty
           ? const _SmsInboxEmptyState()
+          : visibleConversations.isEmpty
+          ? const _EmptyState(
+              icon: Icons.search_off_rounded,
+              title: 'No messages found',
+              message: 'Try another number or a different word.',
+            )
           : RefreshIndicator(
               onRefresh: _loadMessages,
               child: ListView.separated(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-                itemCount: _conversations.length,
+                itemCount: visibleConversations.length,
                 separatorBuilder: (context, index) =>
                     const SizedBox(height: 10),
                 itemBuilder: (context, index) {
-                  final conversation = _conversations[index];
+                  final conversation = visibleConversations[index];
                   final address = conversation.address;
                   final digits = address.replaceAll(RegExp(r'\D'), '');
                   final initials = digits.length >= 2

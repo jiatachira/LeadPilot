@@ -19,13 +19,6 @@ const _red = Color(0xFFB54747);
 const _greenTint = Color(0xFFEAF3F1);
 const _navyTint = Color(0xFFEDF2F8);
 
-// Brand gradient for the primary FAB, avatar, and hero moments.
-const _brandGradient = LinearGradient(
-  begin: Alignment.topLeft,
-  end: Alignment.bottomRight,
-  colors: [Color(0xFF1BB98D), Color(0xFF0F8263)],
-);
-
 // Soft, layered shadow used by cards and floating elements.
 List<BoxShadow> _softShadow({double blur = 18, double dy = 6}) => [
   BoxShadow(

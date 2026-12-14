@@ -3938,7 +3938,7 @@ void main() {
       await tester.tap(checkBtn);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('LeadPilot is up to date (v1.34.0).'), findsOneWidget);
+      expect(find.text('LeadPilot is up to date (v1.35.0).'), findsOneWidget);
 
       // Toggle Auto-check
       final switchFinder = find.byKey(const Key('auto_check_updates_switch'));
@@ -4638,9 +4638,9 @@ void main() {
   });
 
   test(
-    'Clean Architecture: exports all modular components and version is 1.34.0',
+    'Clean Architecture: exports all modular components and version is 1.35.0',
     () {
-      expect(kAppVersion, '1.34.0');
+      expect(kAppVersion, '1.35.0');
       final store = MemoryAppSettingsStore();
       expect(store, isNotNull);
       const student = Student(name: 'Enterprise Lead', phone: '0771234567');
@@ -5955,4 +5955,158 @@ void main() {
       expect(find.text('Recent Calls'), findsOneWidget);
     },
   );
+
+  test('builds a lead share summary with latest and previous comments', () {
+    const student = Student(
+      name: 'Kasun Silva',
+      phone: '0771234567',
+      callStatus: 'Interested',
+      comment: 'Asked for details',
+      attempts: [
+        CallAttempt(
+          dateTime: '2026-12-10 10:00 AM',
+          status: 'No Answer',
+          comment: 'First attempt',
+        ),
+        CallAttempt(
+          dateTime: '2026-12-11 11:00 AM',
+          status: 'Answered',
+          comment: 'Interested in A/L classes',
+        ),
+      ],
+    );
+
+    final text = buildLeadShareText(student);
+
+    expect(text, contains('Name: Kasun Silva'));
+    expect(text, contains('Contact: 0771234567'));
+    expect(text, contains('Status: Interested'));
+    expect(text, contains('Last comment: Asked for details'));
+    expect(text, contains('Previous comments (2):'));
+    expect(text, contains('First attempt'));
+    expect(
+      text,
+      contains('2026-12-11 11:00 AM · Interested in A/L classes'),
+    );
+  });
+
+  testWidgets('Recents search filters calls by lead name and number', (
+    tester,
+  ) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(CallerIdService.channel, (call) async {
+          if (call.method == 'getSystemCallLogs') {
+            return [
+              {
+                'phone': '0771234567',
+                'timestamp': now,
+                'duration': 30,
+                'type': 'incoming',
+              },
+              {
+                'phone': '0719998888',
+                'timestamp': now - 60000,
+                'duration': 0,
+                'type': 'missed',
+              },
+            ];
+          }
+          if (call.method == 'getCallHistory') return [];
+          if (call.method == 'listRecordings') return [];
+          return null;
+        });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(CallerIdService.channel, null);
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RecentsScreen(
+          students: const [
+            Student(name: 'Kasun Silva', phone: '0771234567'),
+          ],
+          onOpenStudent: (_) {},
+          onCallNumber: (_) async {},
+          onOpenDialpad: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kasun Silva'), findsOneWidget);
+    expect(find.text('0719998888'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'Kasun');
+    await tester.pumpAndSettle();
+    expect(find.text('Kasun Silva'), findsOneWidget);
+    expect(find.text('0719998888'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), '999');
+    await tester.pumpAndSettle();
+    expect(find.text('Kasun Silva'), findsNothing);
+    expect(find.text('0719998888'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'nobody');
+    await tester.pumpAndSettle();
+    expect(find.text('No calls match your search'), findsOneWidget);
+  });
+
+  testWidgets('Messages inbox search filters conversations by text and number', (
+    tester,
+  ) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SmsService.channel, (call) async {
+          if (call.method == 'getSmsMessages') {
+            return [
+              {
+                'id': 1,
+                'address': '+94701061244',
+                'body': 'Available for A/L classes',
+                'date': 1796820000000,
+                'type': 1,
+                'read': false,
+                'threadId': 7,
+              },
+              {
+                'id': 2,
+                'address': '+94771234567',
+                'body': 'Please call later',
+                'date': 1796810000000,
+                'type': 1,
+                'read': false,
+                'threadId': 8,
+              },
+            ];
+          }
+          return null;
+        });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SmsService.channel, null);
+    });
+
+    await tester.pumpWidget(
+      const MaterialApp(home: SmsInboxScreen()),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('+94701061244'), findsOneWidget);
+    expect(find.text('+94771234567'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'A/L');
+    await tester.pumpAndSettle();
+    expect(find.text('+94701061244'), findsOneWidget);
+    expect(find.text('+94771234567'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), '9477');
+    await tester.pumpAndSettle();
+    expect(find.text('+94701061244'), findsNothing);
+    expect(find.text('+94771234567'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'nothing here');
+    await tester.pumpAndSettle();
+    expect(find.text('No messages found'), findsOneWidget);
+  });
 }

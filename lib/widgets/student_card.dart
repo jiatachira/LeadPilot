@@ -10,6 +10,7 @@ class StudentCard extends StatelessWidget {
     required this.onSms,
     required this.onNote,
     required this.onSaveContact,
+    this.onShare,
     this.onAvatarTap,
     this.isSelectionMode = false,
     this.isSelected = false,
@@ -24,6 +25,7 @@ class StudentCard extends StatelessWidget {
   final VoidCallback onSms;
   final VoidCallback onNote;
   final VoidCallback onSaveContact;
+  final VoidCallback? onShare;
   final VoidCallback? onAvatarTap;
   final bool isSelectionMode;
   final bool isSelected;
@@ -279,6 +281,9 @@ class StudentCard extends StatelessWidget {
                             case 'save':
                               onSaveContact();
                               break;
+                            case 'share':
+                              onShare?.call();
+                              break;
                           }
                         }),
                       ],
@@ -350,6 +355,16 @@ class _CardOverflowButton extends StatelessWidget {
               Icon(Icons.person_add_alt_1_rounded, size: 18),
               SizedBox(width: 12),
               Text('Save contact'),
+            ],
+          ),
+        ),
+        const PopupMenuItem(
+          value: 'share',
+          child: Row(
+            children: [
+              Icon(Icons.share_rounded, size: 18),
+              SizedBox(width: 12),
+              Text('Share'),
             ],
           ),
         ),

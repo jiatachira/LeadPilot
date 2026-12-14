@@ -218,7 +218,7 @@ class _LeadFilterSelection {
 }
 
 
-enum _StudentCardAction { edit, selectMultiple }
+enum _StudentCardAction { edit, selectMultiple, share }
 
 enum _LeadReportAction { notInterested, notPotential, inactive }
 
