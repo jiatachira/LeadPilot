@@ -679,7 +679,7 @@ class _ContactCallHistorySheetState extends State<ContactCallHistorySheet> {
 
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
-      color: theme.colorScheme.surfaceContainerLow,
+      color: theme.colorScheme.onSurface.withValues(alpha: 0.035),
       child: ListTile(
         dense: true,
         leading: const Icon(Icons.graphic_eq_rounded, color: _green),

@@ -23,6 +23,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 // Modular Architecture Parts
 part 'core/constants.dart';
+part 'core/ui.dart';
 part 'models/student_activity.dart';
 part 'models/scheduled_reminder.dart';
 part 'models/linked_sheet.dart';
@@ -278,20 +279,49 @@ class _StudentCallAppState extends State<StudentCallApp> {
       surface: const Color(0xFF1B2733),
     );
 
+    const fontFamily = 'Inter';
+
+    final lightTextTheme = ThemeData(brightness: Brightness.light)
+        .textTheme
+        .apply(fontFamily: fontFamily);
+    final darkTextTheme = ThemeData(brightness: Brightness.dark)
+        .textTheme
+        .apply(fontFamily: fontFamily);
+
     return MaterialApp(
       title: 'LeadPilot',
       debugShowCheckedModeBanner: false,
       themeMode: _themeMode,
       theme: ThemeData(
         useMaterial3: true,
+        fontFamily: fontFamily,
         colorScheme: lightColorScheme,
+        textTheme: lightTextTheme,
         scaffoldBackgroundColor: _canvas,
         appBarTheme: const AppBarTheme(
           backgroundColor: _canvas,
           foregroundColor: _navy,
           surfaceTintColor: Colors.transparent,
+          titleTextStyle: TextStyle(
+            fontFamily: fontFamily,
+            color: _navy,
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.2,
+          ),
+          elevation: 0,
+          scrolledUnderElevation: 0,
         ),
-        inputDecorationTheme: InputDecorationTheme(
+        cardTheme: CardThemeData(
+          elevation: 0,
+          color: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(_kRadiusCard),
+            side: const BorderSide(color: Color(0xFFE8EDF3), width: 1),
+          ),
+        ),
+        inputDecorationTheme: InputDecorationThemeData(
           filled: true,
           fillColor: Colors.white,
           contentPadding: const EdgeInsets.symmetric(
@@ -299,30 +329,194 @@ class _StudentCallAppState extends State<StudentCallApp> {
             vertical: 17,
           ),
           border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(_kRadiusField),
             borderSide: const BorderSide(color: Color(0xFFE5EAF0)),
           ),
           enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(_kRadiusField),
             borderSide: const BorderSide(color: Color(0xFFE5EAF0)),
           ),
           focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(_kRadiusField),
             borderSide: const BorderSide(color: _green, width: 1.5),
           ),
+        ),
+        segmentedButtonTheme: SegmentedButtonThemeData(
+          style: ButtonStyle(
+            backgroundColor: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.selected)) return _green;
+              return Colors.white;
+            }),
+            foregroundColor: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.selected)) return Colors.white;
+              return _muted;
+            }),
+            side: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.selected)) {
+                return const BorderSide(color: _green);
+              }
+              return const BorderSide(color: Color(0xFFE5EAF0));
+            }),
+            shape: WidgetStateProperty.all(
+              RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            padding: WidgetStateProperty.all(
+              const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            ),
+            textStyle: WidgetStateProperty.all(
+              const TextStyle(
+                fontFamily: fontFamily,
+                fontWeight: FontWeight.w800,
+                fontSize: 14,
+              ),
+            ),
+          ),
+        ),
+        chipTheme: ChipThemeData(
+          backgroundColor: Colors.white,
+          side: const BorderSide(color: Color(0xFFE5EAF0)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(999),
+          ),
+          labelStyle: const TextStyle(
+            fontFamily: fontFamily,
+            fontWeight: FontWeight.w700,
+            fontSize: 13,
+            color: _navy,
+          ),
+          selectedColor: _green.withValues(alpha: 0.14),
+          secondarySelectedColor: _green.withValues(alpha: 0.14),
+          checkmarkColor: _green,
+        ),
+        listTileTheme: ListTileThemeData(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          iconColor: _navy,
+        ),
+        dialogTheme: DialogThemeData(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          titleTextStyle: const TextStyle(
+            fontFamily: fontFamily,
+            color: _navy,
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        bottomSheetTheme: const BottomSheetThemeData(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          modalBackgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(_kRadiusSheet)),
+          ),
+          showDragHandle: false,
+        ),
+        snackBarTheme: SnackBarThemeData(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: const Color(0xFF1B2733),
+          contentTextStyle: const TextStyle(
+            fontFamily: fontFamily,
+            color: Colors.white,
+            fontWeight: FontWeight.w600,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            backgroundColor: _green,
+            foregroundColor: Colors.white,
+            textStyle: const TextStyle(
+              fontFamily: fontFamily,
+              fontWeight: FontWeight.w800,
+              fontSize: 14.5,
+            ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            minimumSize: const Size(0, 48),
+          ),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: _navy,
+            textStyle: const TextStyle(
+              fontFamily: fontFamily,
+              fontWeight: FontWeight.w800,
+              fontSize: 14.5,
+            ),
+            side: const BorderSide(color: Color(0xFFDCE4EC)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            minimumSize: const Size(0, 48),
+          ),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(
+            foregroundColor: _green,
+            textStyle: const TextStyle(
+              fontFamily: fontFamily,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        iconButtonTheme: IconButtonThemeData(
+          style: IconButton.styleFrom(
+            foregroundColor: _navy,
+          ),
+        ),
+        floatingActionButtonTheme: const FloatingActionButtonThemeData(
+          backgroundColor: _green,
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(18)),
+          ),
+        ),
+        dividerTheme: DividerThemeData(
+          color: Colors.black.withValues(alpha: 0.06),
+          thickness: 1,
         ),
       ),
       darkTheme: ThemeData(
         useMaterial3: true,
+        fontFamily: fontFamily,
         brightness: Brightness.dark,
         colorScheme: darkColorScheme,
+        textTheme: darkTextTheme,
         scaffoldBackgroundColor: const Color(0xFF101820),
         appBarTheme: const AppBarTheme(
           backgroundColor: Color(0xFF101820),
           foregroundColor: Color(0xFFE6EDF5),
           surfaceTintColor: Colors.transparent,
+          titleTextStyle: TextStyle(
+            fontFamily: fontFamily,
+            color: Color(0xFFE6EDF5),
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.2,
+          ),
+          elevation: 0,
+          scrolledUnderElevation: 0,
         ),
-        inputDecorationTheme: InputDecorationTheme(
+        cardTheme: CardThemeData(
+          elevation: 0,
+          color: const Color(0xFF182430),
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(_kRadiusCard),
+            side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+          ),
+        ),
+        inputDecorationTheme: InputDecorationThemeData(
           filled: true,
           fillColor: const Color(0xFF1B2733),
           contentPadding: const EdgeInsets.symmetric(
@@ -330,17 +524,164 @@ class _StudentCallAppState extends State<StudentCallApp> {
             vertical: 17,
           ),
           border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(_kRadiusField),
             borderSide: const BorderSide(color: Color(0xFF344453)),
           ),
           enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(_kRadiusField),
             borderSide: const BorderSide(color: Color(0xFF344453)),
           ),
           focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(_kRadiusField),
             borderSide: const BorderSide(color: Color(0xFF62D6B0), width: 1.5),
           ),
+        ),
+        segmentedButtonTheme: SegmentedButtonThemeData(
+          style: ButtonStyle(
+            backgroundColor: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.selected)) {
+                return const Color(0xFF2A9D82);
+              }
+              return const Color(0xFF182430);
+            }),
+            foregroundColor: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.selected)) return Colors.white;
+              return const Color(0xFF9FB0C3);
+            }),
+            side: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.selected)) {
+                return const BorderSide(color: Color(0xFF2A9D82));
+              }
+              return BorderSide(color: Colors.white.withValues(alpha: 0.12));
+            }),
+            shape: WidgetStateProperty.all(
+              RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            padding: WidgetStateProperty.all(
+              const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            ),
+            textStyle: WidgetStateProperty.all(
+              const TextStyle(
+                fontFamily: fontFamily,
+                fontWeight: FontWeight.w800,
+                fontSize: 14,
+              ),
+            ),
+          ),
+        ),
+        chipTheme: ChipThemeData(
+          backgroundColor: const Color(0xFF182430),
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(999),
+          ),
+          labelStyle: const TextStyle(
+            fontFamily: fontFamily,
+            fontWeight: FontWeight.w700,
+            fontSize: 13,
+            color: Color(0xFFE6EDF5),
+          ),
+          selectedColor: const Color(0xFF2A9D82).withValues(alpha: 0.24),
+          secondarySelectedColor:
+              const Color(0xFF2A9D82).withValues(alpha: 0.24),
+          checkmarkColor: const Color(0xFF62D6B0),
+        ),
+        listTileTheme: ListTileThemeData(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          iconColor: const Color(0xFFE6EDF5),
+        ),
+        dialogTheme: DialogThemeData(
+          backgroundColor: const Color(0xFF182430),
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          titleTextStyle: const TextStyle(
+            fontFamily: fontFamily,
+            color: Color(0xFFE6EDF5),
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        bottomSheetTheme: const BottomSheetThemeData(
+          backgroundColor: Color(0xFF182430),
+          surfaceTintColor: Colors.transparent,
+          modalBackgroundColor: Color(0xFF182430),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(_kRadiusSheet)),
+          ),
+          showDragHandle: false,
+        ),
+        snackBarTheme: SnackBarThemeData(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: const Color(0xFF223244),
+          contentTextStyle: const TextStyle(
+            fontFamily: fontFamily,
+            color: Colors.white,
+            fontWeight: FontWeight.w600,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFF2A9D82),
+            foregroundColor: Colors.white,
+            textStyle: const TextStyle(
+              fontFamily: fontFamily,
+              fontWeight: FontWeight.w800,
+              fontSize: 14.5,
+            ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            minimumSize: const Size(0, 48),
+          ),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: const Color(0xFFE6EDF5),
+            textStyle: const TextStyle(
+              fontFamily: fontFamily,
+              fontWeight: FontWeight.w800,
+              fontSize: 14.5,
+            ),
+            side: BorderSide(color: Colors.white.withValues(alpha: 0.16)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            minimumSize: const Size(0, 48),
+          ),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(
+            foregroundColor: const Color(0xFF62D6B0),
+            textStyle: const TextStyle(
+              fontFamily: fontFamily,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        iconButtonTheme: IconButtonThemeData(
+          style: IconButton.styleFrom(
+            foregroundColor: const Color(0xFFE6EDF5),
+          ),
+        ),
+        floatingActionButtonTheme: const FloatingActionButtonThemeData(
+          backgroundColor: Color(0xFF2A9D82),
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(18)),
+          ),
+        ),
+        dividerTheme: DividerThemeData(
+          color: Colors.white.withValues(alpha: 0.08),
+          thickness: 1,
         ),
       ),
       home: _showSplash

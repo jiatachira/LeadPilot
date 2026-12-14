@@ -85,17 +85,10 @@ class _DialpadSheetState extends State<DialpadSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Center(
-              child: Container(
-                height: 4,
-                width: 40,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.outlineVariant,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
+            const _SheetHeader(
+              title: 'Dialpad',
+              icon: Icons.dialpad_rounded,
             ),
-            const SizedBox(height: 12),
             if (matchedStudent != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
@@ -113,10 +106,10 @@ class _DialpadSheetState extends State<DialpadSheet> {
                       vertical: 8,
                     ),
                     decoration: BoxDecoration(
-                      color: theme.colorScheme.surfaceContainerLow,
+                      color: _green.withValues(alpha: 0.10),
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                        color: _green.withValues(alpha: 0.4),
+                        color: _green.withValues(alpha: 0.35),
                       ),
                     ),
                     child: Row(
@@ -195,35 +188,61 @@ class _DialpadSheetState extends State<DialpadSheet> {
               itemCount: _keys.length,
               itemBuilder: (context, index) {
                 final (digit, sub) = _keys[index];
-                return Material(
-                  color: theme.colorScheme.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(18),
-                  child: InkWell(
+                final isDark = theme.brightness == Brightness.dark;
+                return Container(
+                  decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(18),
-                    onTap: () => _appendDigit(digit),
-                    onLongPress: digit == '0' ? () => _appendDigit('+') : null,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          digit,
-                          style: TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w700,
-                            color: theme.colorScheme.onSurface,
-                          ),
-                        ),
-                        if (sub.isNotEmpty)
+                    boxShadow: isDark
+                        ? null
+                        : [
+                            BoxShadow(
+                              color: const Color(0xFF142B4A)
+                                  .withValues(alpha: 0.05),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                  ),
+                  child: Material(
+                    color: isDark
+                        ? const Color(0xFF23364A)
+                        : Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                      side: BorderSide(
+                        color: isDark
+                            ? Colors.white.withValues(alpha: 0.08)
+                            : const Color(0xFFE8EDF3),
+                      ),
+                    ),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(18),
+                      onTap: () => _appendDigit(digit),
+                      onLongPress:
+                          digit == '0' ? () => _appendDigit('+') : null,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
                           Text(
-                            sub,
+                            digit,
                             style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                              color: theme.colorScheme.onSurfaceVariant,
-                              letterSpacing: 1.2,
+                              fontSize: 22,
+                              fontWeight: FontWeight.w800,
+                              color: theme.colorScheme.onSurface,
                             ),
                           ),
-                      ],
+                          if (sub.isNotEmpty)
+                            Text(
+                              sub,
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                                color: theme.colorScheme.onSurfaceVariant,
+                                letterSpacing: 1.2,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 );
@@ -237,8 +256,10 @@ class _DialpadSheetState extends State<DialpadSheet> {
                 style: FilledButton.styleFrom(
                   backgroundColor: _green,
                   foregroundColor: Colors.white,
+                  elevation: 3,
+                  shadowColor: _green.withValues(alpha: 0.4),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(28),
+                    borderRadius: BorderRadius.circular(18),
                   ),
                 ),
                 onPressed: _digits.trim().isEmpty

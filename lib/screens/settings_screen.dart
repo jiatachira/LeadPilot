@@ -672,141 +672,185 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Settings'),
+        title: const Text(
+          'Settings',
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            fontSize: 21,
+            letterSpacing: -0.4,
+          ),
+        ),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
-      body: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        children: [
-          // 1. Google Sheets sync
-          Card(
-            margin: const EdgeInsets.only(bottom: 10),
-            color: theme.colorScheme.surfaceContainerLow,
-            child: ListTile(
-              leading: const Icon(Icons.cloud_sync_outlined),
-              title: const Text('Google Sheets Sync'),
-              subtitle: Text(
-                widget.isSheetConnected
-                    ? 'Connected • Sheet URL and linked sheets'
-                    : 'Link a Google Apps Script Web App',
-              ),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: _openGoogleSheetsSync,
-            ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+          const _SectionLabel('Sync & Calling'),
+          _SettingsMenuTile(
+            icon: Icons.cloud_sync_outlined,
+            color: _green,
+            title: 'Google Sheets Sync',
+            subtitle: widget.isSheetConnected
+                ? 'Connected • Sheet URL and linked sheets'
+                : 'Link a Google Apps Script Web App',
+            onTap: _openGoogleSheetsSync,
           ),
-
-          // 2. Messages
-          Card(
-            margin: const EdgeInsets.only(bottom: 10),
-            color: theme.colorScheme.surfaceContainerLow,
-            child: ListTile(
-              leading: const Icon(Icons.chat_outlined),
-              title: const Text('Messages'),
-              subtitle: const Text(
-                'WhatsApp/SMS templates, Gemini AI, company description',
-              ),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: _openMessages,
-            ),
+          _SettingsMenuTile(
+            icon: Icons.phone_forwarded_rounded,
+            color: _smsBlue,
+            title: 'Calling',
+            subtitle: 'Direct calling, default SIM, default calling app',
+            onTap: _openCalling,
           ),
-
-          // 3. Calling
-          Card(
-            margin: const EdgeInsets.only(bottom: 10),
-            color: theme.colorScheme.surfaceContainerLow,
-            child: ListTile(
-              leading: const Icon(Icons.phone_forwarded_rounded),
-              title: const Text('Calling'),
-              subtitle: const Text(
-                'Direct calling, default SIM, default calling app',
-              ),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: _openCalling,
-            ),
+          _SettingsMenuTile(
+            icon: Icons.phone_in_talk_rounded,
+            color: const Color(0xFF7C5CFC),
+            title: 'Caller ID',
+            subtitle: 'Enable popup and permissions',
+            onTap: _openCallerId,
           ),
-
-          // 4. Caller ID
-          Card(
-            margin: const EdgeInsets.only(bottom: 10),
-            color: theme.colorScheme.surfaceContainerLow,
-            child: ListTile(
-              leading: const Icon(Icons.phone_in_talk_rounded),
-              title: const Text('Caller ID'),
-              subtitle: const Text('Enable popup and permissions'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: _openCallerId,
-            ),
+          const SizedBox(height: 8),
+          const _SectionLabel('Messaging & Data'),
+          _SettingsMenuTile(
+            icon: Icons.chat_outlined,
+            color: _waGreen,
+            title: 'Messages',
+            subtitle: 'WhatsApp/SMS templates, Gemini AI, company description',
+            onTap: _openMessages,
           ),
-
-          // 5. Data
-          Card(
-            margin: const EdgeInsets.only(bottom: 10),
-            color: theme.colorScheme.surfaceContainerLow,
-            child: ListTile(
-              leading: const Icon(Icons.storage_rounded),
-              title: const Text('Data'),
-              subtitle: const Text(
-                'Export CSV, lead reports, save contacts, filters',
-              ),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: _openData,
-            ),
+          _SettingsMenuTile(
+            icon: Icons.storage_rounded,
+            color: _amber,
+            title: 'Data',
+            subtitle: 'Export CSV, lead reports, save contacts, filters',
+            onTap: _openData,
           ),
-
-          // 6. Security
-          Card(
-            margin: const EdgeInsets.only(bottom: 10),
-            color: theme.colorScheme.surfaceContainerLow,
-            child: ListTile(
-              leading: const Icon(Icons.security_rounded),
-              title: const Text('Security'),
-              subtitle: const Text('Fingerprint login'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: _openSecurity,
-            ),
+          const SizedBox(height: 8),
+          const _SectionLabel('App'),
+          _SettingsMenuTile(
+            icon: Icons.security_rounded,
+            color: const Color(0xFFE0567A),
+            title: 'Security',
+            subtitle: 'Fingerprint login',
+            onTap: _openSecurity,
           ),
-
-          // 7. Appearance
-          Card(
-            margin: const EdgeInsets.only(bottom: 10),
-            color: theme.colorScheme.surfaceContainerLow,
-            child: ListTile(
-              leading: const Icon(Icons.palette_outlined),
-              title: const Text('Appearance'),
-              subtitle: const Text('Theme'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: _openAppearance,
-            ),
+          _SettingsMenuTile(
+            icon: Icons.palette_outlined,
+            color: const Color(0xFF12A5B8),
+            title: 'Appearance',
+            subtitle: 'Theme',
+            onTap: _openAppearance,
           ),
-
-          // 8. Updates & About
-          Card(
-            margin: const EdgeInsets.only(bottom: 10),
-            color: theme.colorScheme.surfaceContainerLow,
-            child: ListTile(
-              leading: const Icon(Icons.system_update_rounded),
-              title: const Text('Updates & About'),
-              subtitle: const Text('Check for updates, auto-check, version'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: _openUpdatesAbout,
-            ),
+          _SettingsMenuTile(
+            icon: Icons.system_update_rounded,
+            color: _navy,
+            title: 'Updates & About',
+            subtitle: 'Check for updates, auto-check, version',
+            onTap: _openUpdatesAbout,
           ),
-
-          const SizedBox(height: 20),
+          const SizedBox(height: 18),
           Center(
-            child: Text(
-              'LeadPilot v$kAppVersion',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
-                fontWeight: FontWeight.w600,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.onSurfaceVariant.withValues(
+                  alpha: 0.07,
+                ),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                'LeadPilot v$kAppVersion',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ),
           const SizedBox(height: 12),
-        ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Settings row: tinted rounded icon tile, title/subtitle, and chevron.
+class _SettingsMenuTile extends StatelessWidget {
+  const _SettingsMenuTile({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    return _SoftCard(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: EdgeInsets.zero,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: isDark ? 0.22 : 0.12),
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Icon(icon, color: color, size: 21),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: theme.colorScheme.onSurface,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      color: theme.colorScheme.onSurfaceVariant,
+                      fontSize: 12.5,
+                      height: 1.2,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            Icon(
+              Icons.chevron_right_rounded,
+              color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -845,7 +889,6 @@ class _MessagesSettingsSubPage extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         children: [
           Card(
-            color: theme.colorScheme.surfaceContainerLow,
             child: Column(
               children: [
                 ListTile(
@@ -1335,7 +1378,6 @@ class _CallingSettingsSubPageState extends State<_CallingSettingsSubPage>
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         children: [
           Card(
-            color: theme.colorScheme.surfaceContainerLow,
             child: Column(
               children: [
                 SwitchListTile(
@@ -1384,7 +1426,6 @@ class _CallingSettingsSubPageState extends State<_CallingSettingsSubPage>
           const SizedBox(height: 12),
           // ── Default Phone App card ──────────────────────────────────────
           Card(
-            color: theme.colorScheme.surfaceContainerLow,
             child: ListTile(
               leading: Icon(
                 Icons.dialer_sip_rounded,
@@ -1422,7 +1463,6 @@ class _CallingSettingsSubPageState extends State<_CallingSettingsSubPage>
           ),
           const SizedBox(height: 12),
           Card(
-            color: theme.colorScheme.surfaceContainerLow,
             child: ListTile(
               leading: Icon(
                 Icons.sms_outlined,
@@ -1455,7 +1495,6 @@ class _CallingSettingsSubPageState extends State<_CallingSettingsSubPage>
           ),
           const SizedBox(height: 12),
           Card(
-            color: theme.colorScheme.surfaceContainerLow,
             child: Column(
               children: [
                 SwitchListTile(
@@ -1659,7 +1698,6 @@ class _CallerIdSettingsSubPage extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         children: [
           Card(
-            color: theme.colorScheme.surfaceContainerLow,
             child: Column(
               children: [
                 SwitchListTile(
@@ -1749,7 +1787,6 @@ class _CallerIdSettingsSubPage extends StatelessWidget {
 
           // Collapsed Advanced section
           Card(
-            color: theme.colorScheme.surfaceContainerLow,
             child: ExpansionTile(
               leading: const Icon(Icons.tune_rounded),
               title: const Text(
@@ -1864,7 +1901,6 @@ class _DataSettingsSubPage extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         children: [
           Card(
-            color: theme.colorScheme.surfaceContainerLow,
             child: Column(
               children: [
                 ListTile(
@@ -1949,8 +1985,6 @@ class _SecuritySettingsSubPageState extends State<_SecuritySettingsSubPage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Security'),
@@ -1959,7 +1993,6 @@ class _SecuritySettingsSubPageState extends State<_SecuritySettingsSubPage> {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         children: [
           Card(
-            color: theme.colorScheme.surfaceContainerLow,
             child: SwitchListTile(
               secondary: const Icon(Icons.fingerprint_rounded),
               title: const Text('Fingerprint Login'),
@@ -1992,8 +2025,6 @@ class _AppearanceSettingsSubPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Appearance'),
@@ -2002,7 +2033,6 @@ class _AppearanceSettingsSubPage extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         children: [
           Card(
-            color: theme.colorScheme.surfaceContainerLow,
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: DropdownButtonFormField<ThemeMode>(
@@ -2077,7 +2107,6 @@ class _UpdatesAboutSettingsSubPageState
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         children: [
           Card(
-            color: theme.colorScheme.surfaceContainerLow,
             child: Column(
               children: [
                 ListTile(

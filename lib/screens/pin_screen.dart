@@ -205,7 +205,7 @@ class _PinScreenState extends State<PinScreen> {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFFEAF1F8), Color(0xFFF7FAFC), Color(0xFFEAF5F1)],
+            colors: [Color(0xFFE8F2EF), Color(0xFFF7FBFA), Color(0xFFE8F0F7)],
           ),
         ),
         child: SafeArea(
@@ -224,12 +224,12 @@ class _PinScreenState extends State<PinScreen> {
                       children: [
                         const _BrandHeader(),
                         const SizedBox(height: 32),
-                        Card(
-                          elevation: 8,
-                          shadowColor: _navy.withValues(alpha: 0.09),
-                          color: Colors.white.withValues(alpha: 0.94),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(24),
+                        Container(
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(28),
+                            border: Border.all(color: const Color(0xFFE8EDF3)),
+                            boxShadow: _softShadow(blur: 30, dy: 12),
                           ),
                           child: Padding(
                             padding: const EdgeInsets.fromLTRB(24, 26, 24, 22),
@@ -360,15 +360,15 @@ class _PinIndicators extends StatelessWidget {
           height: 54,
           margin: const EdgeInsets.symmetric(horizontal: 6),
           decoration: BoxDecoration(
-            color: isFilled ? const Color(0xFFE9F6F1) : const Color(0xFFF7F9FB),
-            borderRadius: BorderRadius.circular(15),
+            color: isFilled ? _greenTint : const Color(0xFFF7F9FB),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(
               color: hasError
                   ? const Color(0xFFC94343)
                   : isFilled || showSuccess
                   ? _green
                   : const Color(0xFFE4EAF0),
-              width: isFilled || showSuccess ? 1.5 : 1,
+              width: isFilled || showSuccess ? 1.6 : 1,
             ),
           ),
           alignment: Alignment.center,
@@ -432,19 +432,34 @@ class _DigitKey extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: const Color(0xFFF5F8FA),
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onPressed,
-        child: Center(
-          child: Text(
-            label,
-            style: const TextStyle(
-              color: _navy,
-              fontSize: 23,
-              fontWeight: FontWeight.w700,
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF142B4A).withValues(alpha: 0.06),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: Color(0xFFE8EDF3)),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: onPressed,
+          child: Center(
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: _navy,
+                fontSize: 24,
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
         ),
@@ -471,7 +486,7 @@ class _UtilityKey extends StatelessWidget {
       child: icon == null
           ? Text(
               label,
-              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
             )
           : Icon(icon, size: 21, semanticLabel: label),
     );
@@ -486,15 +501,15 @@ class _BrandHeader extends StatelessWidget {
     return Column(
       children: [
         Container(
-          height: 72,
-          width: 72,
+          height: 76,
+          width: 76,
           decoration: BoxDecoration(
-            color: _navy,
-            borderRadius: BorderRadius.circular(23),
+            gradient: _brandGradient,
+            borderRadius: BorderRadius.circular(24),
             boxShadow: [
               BoxShadow(
-                color: _navy.withValues(alpha: 0.18),
-                blurRadius: 22,
+                color: _green.withValues(alpha: 0.32),
+                blurRadius: 24,
                 offset: const Offset(0, 10),
               ),
             ],
@@ -502,7 +517,7 @@ class _BrandHeader extends StatelessWidget {
           child: const Icon(
             Icons.school_rounded,
             color: Colors.white,
-            size: 36,
+            size: 38,
           ),
         ),
         const SizedBox(height: 16),
@@ -511,7 +526,8 @@ class _BrandHeader extends StatelessWidget {
           style: Theme.of(context).textTheme.titleLarge?.copyWith(
             color: _navy,
             fontWeight: FontWeight.w800,
-            letterSpacing: -0.3,
+            letterSpacing: -0.4,
+            fontSize: 24,
           ),
         ),
       ],

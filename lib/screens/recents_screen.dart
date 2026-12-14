@@ -321,7 +321,14 @@ class _RecentsScreenState extends State<RecentsScreen> {
             SliverAppBar(
               pinned: true,
               floating: true,
-              title: const Text('Recent Calls'),
+              title: const Text(
+                'Recent Calls',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 21,
+                  letterSpacing: -0.4,
+                ),
+              ),
               actions: [
                 IconButton(
                   icon: const Icon(Icons.refresh_rounded),
@@ -330,9 +337,9 @@ class _RecentsScreenState extends State<RecentsScreen> {
                 ),
               ],
               bottom: PreferredSize(
-                preferredSize: const Size.fromHeight(52),
+                preferredSize: const Size.fromHeight(56),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
                   child: Row(
                     children: [
                       for (final f in _RecentsFilter.values)
@@ -346,7 +353,27 @@ class _RecentsScreenState extends State<RecentsScreen> {
                             }),
                             selected: _filter == f,
                             onSelected: (_) => setState(() => _filter = f),
+                            showCheckmark: false,
                             visualDensity: VisualDensity.compact,
+                            selectedColor: _green,
+                            labelStyle: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12.5,
+                              color: _filter == f
+                                  ? Colors.white
+                                  : theme.colorScheme.onSurfaceVariant,
+                            ),
+                            side: BorderSide(
+                              color: _filter == f
+                                  ? _green
+                                  : (theme.brightness == Brightness.dark
+                                        ? Colors.white.withValues(alpha: 0.12)
+                                        : const Color(0xFFE5EAF0)),
+                            ),
+                            backgroundColor:
+                                theme.brightness == Brightness.dark
+                                ? const Color(0xFF182430)
+                                : Colors.white,
                           ),
                         ),
                     ],
@@ -360,43 +387,25 @@ class _RecentsScreenState extends State<RecentsScreen> {
               )
             else if (filtered.isEmpty)
               SliverFillRemaining(
-                child: Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.phone_missed_rounded,
-                        size: 64,
-                        color: theme.colorScheme.outlineVariant,
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        _filter == _RecentsFilter.all
-                            ? 'No recent calls'
-                            : 'No calls match this filter',
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          color: theme.colorScheme.outline,
-                        ),
-                      ),
-                    ],
-                  ),
+                child: _EmptyState(
+                  icon: Icons.phone_missed_rounded,
+                  title: _filter == _RecentsFilter.all
+                      ? 'No recent calls'
+                      : 'No calls match this filter',
+                  message: 'Your call history and recordings will appear here.',
                 ),
               )
             else ...[
-              SliverList.separated(
-                itemCount: filtered.length,
-                separatorBuilder: (_, _) => Divider(
-                  height: 1,
-                  indent: 72,
-                  color: theme.colorScheme.outlineVariant.withValues(
-                    alpha: 0.5,
-                  ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                sliver: SliverList.builder(
+                  itemCount: filtered.length,
+                  itemBuilder: (ctx, i) =>
+                      _buildCallTile(ctx, filtered[i], theme),
                 ),
-                itemBuilder: (ctx, i) =>
-                    _buildCallTile(ctx, filtered[i], theme),
               ),
               const SliverToBoxAdapter(
-                child: SizedBox(height: 108),
+                child: SizedBox(height: 120),
               ),
             ],
           ],
@@ -405,9 +414,16 @@ class _RecentsScreenState extends State<RecentsScreen> {
       floatingActionButton: FloatingActionButton(
         heroTag: 'fab_recents_dialpad',
         onPressed: widget.onOpenDialpad,
-        backgroundColor: theme.colorScheme.secondaryContainer,
-        foregroundColor: theme.colorScheme.onSecondaryContainer,
-        elevation: 3,
+        backgroundColor: theme.brightness == Brightness.dark
+            ? const Color(0xFF23364A)
+            : _navyTint,
+        foregroundColor: theme.brightness == Brightness.dark
+            ? const Color(0xFFB7C9E0)
+            : _navy,
+        elevation: 2,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
         child: const Icon(Icons.dialpad_rounded),
       ),
     );
@@ -426,9 +442,10 @@ class _RecentsScreenState extends State<RecentsScreen> {
     final recording = _recordingForCall(phone, timestampMs, durationSec);
 
     final (dirIcon, dirColor) = switch (type) {
-      'incoming' => (Icons.call_received_rounded, Colors.green),
-      'outgoing' => (Icons.call_made_rounded, Colors.blue),
-      'missed' || 'rejected' => (Icons.call_missed_rounded, Colors.red),
+      'incoming' => (Icons.call_received_rounded, const Color(0xFF159A76)),
+      'outgoing' => (Icons.call_made_rounded, _smsBlue),
+      'missed' || 'rejected' =>
+        (Icons.call_missed_rounded, const Color(0xFFD64545)),
       _ => (Icons.call_rounded, theme.colorScheme.onSurface),
     };
 
@@ -458,198 +475,254 @@ class _RecentsScreenState extends State<RecentsScreen> {
     final isDark = theme.brightness == Brightness.dark;
     final hasInitials =
         student != null && RegExp(r'[A-Za-z]').hasMatch(student.initials);
+    final isMissed = type == 'missed' || type == 'rejected';
 
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      leading: Tooltip(
-        message: 'View call history & recordings',
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: phone.isNotEmpty || student != null
-                ? () => _openContactHistorySheet(
-                    context,
-                    displayName: title,
-                    phone: phone.isNotEmpty ? phone : (student?.phone ?? ''),
-                    student: student,
-                  )
-                : null,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                CircleAvatar(
-                  radius: 21,
-                  backgroundColor: hasInitials
-                      ? (isDark
-                            ? const Color(0xFF17382F)
-                            : const Color(0xFFEAF3F1))
-                      : dirColor.withValues(alpha: 0.12),
-                  child: hasInitials
-                      ? Text(
-                          student.initials,
-                          style: const TextStyle(
-                            color: _green,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 13,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: _SoftCard(
+        padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
+        onTap: () {
+          if (student != null) {
+            widget.onOpenStudent(student);
+          } else if (phone.isNotEmpty) {
+            showModalBottomSheet<void>(
+              context: context,
+              builder: (ctx) => SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _SheetHeader(
+                        title: phone,
+                        icon: Icons.phone_rounded,
+                      ),
+                      ListTile(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        tileColor: _green.withValues(alpha: 0.08),
+                        leading: const Icon(
+                          Icons.call_rounded,
+                          color: _green,
+                        ),
+                        title: Text(
+                          'Call $phone',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          widget.onCallNumber(phone);
+                        },
+                      ),
+                      if (widget.onAddStudentWithPhone != null) ...[
+                        const SizedBox(height: 6),
+                        ListTile(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
                           ),
-                        )
-                      : Icon(dirIcon, color: dirColor, size: 20),
+                          leading: const Icon(Icons.person_add_alt_1_rounded),
+                          title: const Text(
+                            'Add to Leads',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            widget.onAddStudentWithPhone!(phone);
+                          },
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
-                if (hasInitials)
-                  Positioned(
-                    right: -2,
-                    bottom: -2,
-                    child: Container(
-                      width: 17,
-                      height: 17,
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surface,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: theme.colorScheme.outlineVariant,
-                          width: 0.8,
+              ),
+            );
+          }
+        },
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Tooltip(
+              message: 'View call history & recordings',
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: phone.isNotEmpty || student != null
+                      ? () => _openContactHistorySheet(
+                          context,
+                          displayName: title,
+                          phone:
+                              phone.isNotEmpty ? phone : (student?.phone ?? ''),
+                          student: student,
+                        )
+                      : null,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      CircleAvatar(
+                        radius: 21,
+                        backgroundColor: hasInitials
+                            ? (isDark
+                                  ? const Color(0xFF17382F)
+                                  : _greenTint)
+                            : dirColor.withValues(alpha: 0.12),
+                        child: hasInitials
+                            ? Text(
+                                student.initials,
+                                style: const TextStyle(
+                                  color: _green,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13,
+                                ),
+                              )
+                            : Icon(dirIcon, color: dirColor, size: 20),
+                      ),
+                      if (hasInitials)
+                        Positioned(
+                          right: -2,
+                          bottom: -2,
+                          child: Container(
+                            width: 18,
+                            height: 18,
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.surface,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: theme.colorScheme.outlineVariant,
+                                width: 0.8,
+                              ),
+                            ),
+                            child: Icon(dirIcon, color: dirColor, size: 11),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: isMissed
+                                ? const Color(0xFFD64545)
+                                : theme.colorScheme.onSurface,
+                          ),
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      child: Icon(dirIcon, color: dirColor, size: 11),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-      title: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: theme.textTheme.bodyLarge?.copyWith(
-                fontWeight: FontWeight.w600,
-                color: type == 'missed' || type == 'rejected'
-                    ? Colors.red
-                    : null,
-              ),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          if (relTime.isNotEmpty) ...[
-            const SizedBox(width: 8),
-            Text(
-              relTime,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.outline,
-              ),
-            ),
-          ],
-        ],
-      ),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            subtitle,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.outline,
-            ),
-            overflow: TextOverflow.ellipsis,
-          ),
-          if (recording != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Row(
-                children: [
-                  SizedBox(
-                    height: 28,
-                    child: FilledButton.tonal(
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                      onPressed: () => _togglePlayback(recPath),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            isThisPlaying
-                                ? Icons.stop_rounded
-                                : Icons.play_arrow_rounded,
-                            size: 16,
+                      if (relTime.isNotEmpty) ...[
+                        const SizedBox(width: 6),
+                        Text(
+                          relTime,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.outline,
+                            fontWeight: FontWeight.w600,
                           ),
-                          const SizedBox(width: 4),
-                          Text(
-                            isThisPlaying ? 'Stop' : 'Play Recording',
-                            style: const TextStyle(fontSize: 12),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (recording != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            height: 30,
+                            child: FilledButton.tonal(
+                              style: FilledButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
+                                visualDensity: VisualDensity.compact,
+                                minimumSize: const Size(0, 30),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              onPressed: () => _togglePlayback(recPath),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    isThisPlaying
+                                        ? Icons.stop_rounded
+                                        : Icons.play_arrow_rounded,
+                                    size: 16,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    isThisPlaying ? 'Stop' : 'Play Recording',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          SizedBox(
+                            height: 30,
+                            width: 30,
+                            child: IconButton.outlined(
+                              icon: const Icon(
+                                Icons.delete_outline_rounded,
+                                size: 16,
+                              ),
+                              visualDensity: VisualDensity.compact,
+                              style: IconButton.styleFrom(
+                                foregroundColor: const Color(0xFFD64545),
+                                side: BorderSide(
+                                  color: const Color(0xFFD64545)
+                                      .withValues(alpha: 0.5),
+                                  width: 0.8,
+                                ),
+                                padding: const EdgeInsets.all(4),
+                                minimumSize: const Size(30, 30),
+                              ),
+                              onPressed: () => _deleteRecording(recording),
+                              tooltip: 'Delete recording',
+                            ),
                           ),
                         ],
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 6),
-                  SizedBox(
-                    height: 28,
-                    width: 28,
-                    child: IconButton.outlined(
-                      icon: const Icon(Icons.delete_outline_rounded, size: 16),
-                      visualDensity: VisualDensity.compact,
-                      style: IconButton.styleFrom(
-                        foregroundColor: Colors.red,
-                        side: const BorderSide(color: Colors.red, width: 0.5),
-                        padding: const EdgeInsets.all(4),
-                      ),
-                      onPressed: () => _deleteRecording(recording),
-                      tooltip: 'Delete recording',
-                    ),
-                  ),
                 ],
               ),
             ),
-        ],
+            if (phone.isNotEmpty) ...[
+              const SizedBox(width: 6),
+              _QuickIconButton(
+                icon: const Icon(Icons.call_rounded),
+                tooltip: 'Call $phone',
+                color: _green,
+                onPressed: () => widget.onCallNumber(phone),
+              ),
+            ],
+          ],
+        ),
       ),
-      trailing: phone.isNotEmpty
-          ? IconButton(
-              icon: const Icon(Icons.call_rounded),
-              color: Colors.green,
-              tooltip: 'Call $phone',
-              onPressed: () => widget.onCallNumber(phone),
-            )
-          : null,
-      onTap: () {
-        if (student != null) {
-          widget.onOpenStudent(student);
-        } else if (phone.isNotEmpty) {
-          showModalBottomSheet<void>(
-            context: context,
-            builder: (ctx) => SafeArea(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ListTile(
-                    leading: const Icon(
-                      Icons.call_rounded,
-                      color: Colors.green,
-                    ),
-                    title: Text('Call $phone'),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      widget.onCallNumber(phone);
-                    },
-                  ),
-                  if (widget.onAddStudentWithPhone != null)
-                    ListTile(
-                      leading: const Icon(Icons.person_add_alt_1_rounded),
-                      title: const Text('Add to Leads'),
-                      onTap: () {
-                        Navigator.pop(ctx);
-                        widget.onAddStudentWithPhone!(phone);
-                      },
-                    ),
-                ],
-              ),
-            ),
-          );
-        }
-      },
     );
   }
 }

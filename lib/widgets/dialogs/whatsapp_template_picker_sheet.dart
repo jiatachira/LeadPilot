@@ -269,7 +269,7 @@ class _WhatsAppTemplatePickerSheetState
                       color: isSelected
                           ? theme.colorScheme.primaryContainer
                               .withValues(alpha: 0.35)
-                          : theme.colorScheme.surfaceContainerLow,
+                          : theme.colorScheme.onSurface.withValues(alpha: 0.035),
                       margin: EdgeInsets.zero,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),

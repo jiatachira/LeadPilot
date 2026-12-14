@@ -82,7 +82,14 @@ class _SmsInboxScreenState extends State<SmsInboxScreen> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Messages'),
+        title: const Text(
+          'Messages',
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            fontSize: 21,
+            letterSpacing: -0.4,
+          ),
+        ),
         actions: [
           IconButton(
             tooltip: 'Refresh messages',
@@ -100,61 +107,99 @@ class _SmsInboxScreenState extends State<SmsInboxScreen> {
           : RefreshIndicator(
               onRefresh: _loadMessages,
               child: ListView.separated(
-                padding: const EdgeInsets.symmetric(vertical: 8),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
                 itemCount: _conversations.length,
                 separatorBuilder: (context, index) =>
-                    const Divider(height: 1, indent: 76),
+                    const SizedBox(height: 10),
                 itemBuilder: (context, index) {
                   final conversation = _conversations[index];
-                  return ListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 6,
-                    ),
-                    leading: CircleAvatar(
-                      backgroundColor: theme.colorScheme.primaryContainer,
-                      foregroundColor: theme.colorScheme.onPrimaryContainer,
-                      child: const Icon(Icons.person_outline_rounded),
-                    ),
-                    title: Text(
-                      conversation.address,
-                      style: TextStyle(
-                        fontWeight: conversation.unreadCount > 0
-                            ? FontWeight.w800
-                            : FontWeight.w600,
-                      ),
-                    ),
-                    subtitle: Text(
-                      conversation.latest.body,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    trailing: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.end,
+                  final address = conversation.address;
+                  final digits = address.replaceAll(RegExp(r'\D'), '');
+                  final initials = digits.length >= 2
+                      ? digits.substring(digits.length - 2)
+                      : (address.isNotEmpty
+                            ? address.substring(0, 1).toUpperCase()
+                            : '?');
+                  final isUnread = conversation.unreadCount > 0;
+                  return _SoftCard(
+                    padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
+                    onTap: () => _openConversation(conversation),
+                    child: Row(
                       children: [
-                        Text(
-                          _formatSmsDate(conversation.latest.date),
-                          style: theme.textTheme.labelSmall,
+                        _InitialsAvatar(initials: initials, radius: 22),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                address,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: isUnread
+                                      ? FontWeight.w800
+                                      : FontWeight.w700,
+                                  color: theme.colorScheme.onSurface,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                conversation.latest.body,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                  fontWeight: isUnread
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                        if (conversation.unreadCount > 0) ...[
-                          const SizedBox(height: 5),
-                          CircleAvatar(
-                            radius: 9,
-                            backgroundColor: theme.colorScheme.primary,
-                            child: Text(
-                              '${conversation.unreadCount}',
-                              style: TextStyle(
-                                color: theme.colorScheme.onPrimary,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
+                        const SizedBox(width: 8),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              _formatSmsDate(conversation.latest.date),
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: theme.colorScheme.outline,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
-                          ),
-                        ],
+                            if (isUnread) ...[
+                              const SizedBox(height: 6),
+                              Container(
+                                constraints: const BoxConstraints(
+                                  minWidth: 20,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: _green,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  '${conversation.unreadCount}',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
                       ],
                     ),
-                    onTap: () => _openConversation(conversation),
                   );
                 },
               ),
@@ -264,8 +309,37 @@ class _SmsConversationScreenState extends State<SmsConversationScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.address)),
+      appBar: AppBar(
+        titleSpacing: 0,
+        title: Row(
+          children: [
+            _InitialsAvatar(
+              initials: widget.address.replaceAll(RegExp(r'\D'), '').length >= 2
+                  ? widget.address
+                        .replaceAll(RegExp(r'\D'), '')
+                        .substring(
+                          widget.address.replaceAll(RegExp(r'\D'), '').length -
+                              2,
+                        )
+                  : '#',
+              radius: 17,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                widget.address,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 17,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ),
       body: Column(
         children: [
           Expanded(
@@ -275,7 +349,7 @@ class _SmsConversationScreenState extends State<SmsConversationScreen> {
                 ? _SmsInboxError(message: _error!, onRetry: _loadMessages)
                 : ListView.builder(
                     controller: _scrollController,
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
                     itemCount: _messages.length,
                     itemBuilder: (context, index) {
                       final message = _messages[index];
@@ -289,24 +363,61 @@ class _SmsConversationScreenState extends State<SmsConversationScreen> {
                             maxWidth: MediaQuery.sizeOf(context).width * 0.78,
                           ),
                           margin: const EdgeInsets.only(bottom: 10),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 10,
-                          ),
+                          padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
                           decoration: BoxDecoration(
                             color: isOutgoing
-                                ? theme.colorScheme.primaryContainer
-                                : theme.colorScheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(18),
+                                ? (isDark
+                                      ? const Color(0xFF1F8A70)
+                                      : _green)
+                                : theme.colorScheme.surface,
+                            borderRadius: BorderRadius.only(
+                              topLeft: const Radius.circular(18),
+                              topRight: const Radius.circular(18),
+                              bottomLeft: Radius.circular(isOutgoing ? 18 : 4),
+                              bottomRight: Radius.circular(isOutgoing ? 4 : 18),
+                            ),
+                            border: isOutgoing
+                                ? null
+                                : Border.all(
+                                    color: isDark
+                                        ? Colors.white.withValues(alpha: 0.08)
+                                        : const Color(0xFFE8EDF3),
+                                  ),
+                            boxShadow: isDark
+                                ? null
+                                : [
+                                    BoxShadow(
+                                      color: const Color(0xFF142B4A)
+                                          .withValues(alpha: 0.06),
+                                      blurRadius: 10,
+                                      offset: const Offset(0, 3),
+                                    ),
+                                  ],
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
-                              Text(message.body),
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  message.body,
+                                  style: TextStyle(
+                                    color: isOutgoing
+                                        ? Colors.white
+                                        : theme.colorScheme.onSurface,
+                                    fontSize: 14.5,
+                                    height: 1.3,
+                                  ),
+                                ),
+                              ),
                               const SizedBox(height: 4),
                               Text(
                                 _formatSmsDateTime(message.date),
-                                style: theme.textTheme.labelSmall,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: isOutgoing
+                                      ? Colors.white.withValues(alpha: 0.75)
+                                      : theme.colorScheme.outline,
+                                ),
                               ),
                             ],
                           ),
@@ -320,6 +431,7 @@ class _SmsConversationScreenState extends State<SmsConversationScreen> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Expanded(
                     child: TextField(
@@ -327,14 +439,29 @@ class _SmsConversationScreenState extends State<SmsConversationScreen> {
                       minLines: 1,
                       maxLines: 4,
                       textCapitalization: TextCapitalization.sentences,
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         hintText: 'Text message',
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.all(Radius.circular(24)),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 12,
                         ),
-                        contentPadding: EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 11,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(24),
+                          borderSide: BorderSide(
+                            color: isDark
+                                ? Colors.white.withValues(alpha: 0.12)
+                                : const Color(0xFFE5EAF0),
+                          ),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(24),
+                          borderSide: const BorderSide(
+                            color: _green,
+                            width: 1.5,
+                          ),
                         ),
                       ),
                       onSubmitted: (_) => _sendMessage(),
@@ -344,6 +471,11 @@ class _SmsConversationScreenState extends State<SmsConversationScreen> {
                   IconButton.filled(
                     tooltip: 'Send message',
                     onPressed: _isSending ? null : _sendMessage,
+                    style: IconButton.styleFrom(
+                      backgroundColor: _green,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size(48, 48),
+                    ),
                     icon: _isSending
                         ? const SizedBox(
                             width: 18,
@@ -399,30 +531,11 @@ class _SmsInboxEmptyState extends StatelessWidget {
   const _SmsInboxEmptyState();
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(32),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.mark_chat_unread_outlined,
-            size: 52,
-            color: Theme.of(context).colorScheme.primary,
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            'No SMS messages yet',
-            style: TextStyle(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'Messages received or sent while LeadPilot is your default SMS app will appear here.',
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    ),
+  Widget build(BuildContext context) => const _EmptyState(
+    icon: Icons.mark_chat_unread_outlined,
+    title: 'No SMS messages yet',
+    message:
+        'Messages received or sent while LeadPilot is your default SMS app will appear here.',
   );
 }
 

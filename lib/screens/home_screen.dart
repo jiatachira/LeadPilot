@@ -1126,31 +1126,57 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  Widget _leadCountBadge(int count, {required bool isSelected}) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-      decoration: BoxDecoration(
-        color: isSelected
-            ? (isDark
-                ? theme.colorScheme.primary.withValues(alpha: 0.25)
-                : theme.colorScheme.primary.withValues(alpha: 0.15))
-            : (isDark
-                ? Colors.white.withValues(alpha: 0.08)
-                : Colors.black.withValues(alpha: 0.06)),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Text(
-        '$count',
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          color: isSelected
-              ? theme.colorScheme.primary
-              : theme.colorScheme.onSurfaceVariant,
+  /// Label for a dashboard stat tile inside the All / New / Today selector:
+  /// a bold count above a small caption. Inherits the selected/unselected
+  /// foreground color from the SegmentedButton.
+  Widget _statTile(String label, int count) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '$count',
+          style: const TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
+            height: 1.05,
+          ),
         ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.2,
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Slim amber banner shown above the list while offline edits are queued.
+  Widget _syncBanner() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: _amber.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.sync_problem_rounded, size: 16, color: _amber),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '${_offlineQueue.length} offline change(s) queued',
+              style: const TextStyle(
+                color: _amber,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1177,10 +1203,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               )
             : null,
         title: _isSelectionMode
-            ? Text('${selectedStudents.length} selected')
+            ? Text(
+                '${selectedStudents.length} selected',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 19,
+                ),
+              )
             : const Text(
                 'LeadPilot',
-                style: TextStyle(fontWeight: FontWeight.w800),
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 23,
+                  letterSpacing: -0.6,
+                ),
               ),
         actions: _isSelectionMode
             ? [
@@ -1300,7 +1336,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
                   child: Column(
                     children: [
                       Row(
@@ -1310,14 +1346,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               controller: _searchController,
                               onChanged: (value) =>
                                   setState(() => _query = value),
+                              style: const TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w600,
+                              ),
                               decoration: InputDecoration(
                                 hintText:
                                     'Search name, status, phone or comments',
                                 hintStyle: TextStyle(
                                   color: Theme.of(context)
                                       .colorScheme
-                                      .onSurfaceVariant,
+                                      .onSurfaceVariant
+                                      .withValues(alpha: 0.85),
                                   fontSize: 14,
+                                  fontWeight: FontWeight.w500,
                                 ),
                                 prefixIcon: const Icon(Icons.search_rounded),
                                 suffixIcon: _query.isEmpty
@@ -1333,69 +1375,135 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 contentPadding: const EdgeInsets.symmetric(
                                   vertical: 14,
                                 ),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(999),
+                                  borderSide: BorderSide(
+                                    color: Theme.of(context).brightness ==
+                                            Brightness.dark
+                                        ? Colors.white.withValues(alpha: 0.1)
+                                        : const Color(0xFFE5EAF0),
+                                  ),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(999),
+                                  borderSide: BorderSide(
+                                    color: Theme.of(context).brightness ==
+                                            Brightness.dark
+                                        ? Colors.white.withValues(alpha: 0.1)
+                                        : const Color(0xFFE5EAF0),
+                                  ),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(999),
+                                  borderSide: const BorderSide(
+                                    color: _green,
+                                    width: 1.5,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          IconButton(
-                            tooltip: 'Filter leads',
-                            onPressed: _openLeadFilters,
-                            icon: Badge(
-                              isLabelVisible: _hasActiveFilters,
-                              smallSize: 8,
-                              child: const Icon(Icons.tune_rounded),
+                          const SizedBox(width: 10),
+                          Tooltip(
+                            message: 'Filter leads',
+                            child: Material(
+                              color: Theme.of(context).colorScheme.surface,
+                              borderRadius: BorderRadius.circular(15),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(15),
+                                onTap: _openLeadFilters,
+                                child: Container(
+                                  width: 50,
+                                  height: 50,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(15),
+                                    border: Border.all(
+                                      color: Theme.of(context).brightness ==
+                                              Brightness.dark
+                                          ? Colors.white.withValues(alpha: 0.1)
+                                          : const Color(0xFFE5EAF0),
+                                    ),
+                                  ),
+                                  child: Badge(
+                                    isLabelVisible: _hasActiveFilters,
+                                    smallSize: 8,
+                                    offset: const Offset(-4, 4),
+                                    child: const Icon(Icons.tune_rounded),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 14),
                       SizedBox(
                         width: double.infinity,
                         child: SegmentedButton<_LeadFilter>(
+                          expandedInsets: EdgeInsets.zero,
+                          style: ButtonStyle(
+                            backgroundColor:
+                                WidgetStateProperty.resolveWith((states) {
+                              final isDark = Theme.of(context).brightness ==
+                                  Brightness.dark;
+                              if (states.contains(WidgetState.selected)) {
+                                return isDark
+                                    ? const Color(0xFF2A9D82)
+                                    : _green;
+                              }
+                              return isDark
+                                  ? const Color(0xFF182430)
+                                  : Colors.white;
+                            }),
+                            foregroundColor:
+                                WidgetStateProperty.resolveWith((states) {
+                              if (states.contains(WidgetState.selected)) {
+                                return Colors.white;
+                              }
+                              return Theme.of(context).colorScheme.onSurface;
+                            }),
+                            side: WidgetStateProperty.resolveWith((states) {
+                              final isDark = Theme.of(context).brightness ==
+                                  Brightness.dark;
+                              if (states.contains(WidgetState.selected)) {
+                                return BorderSide(
+                                  color: isDark
+                                      ? const Color(0xFF2A9D82)
+                                      : _green,
+                                );
+                              }
+                              return BorderSide(
+                                color: isDark
+                                    ? Colors.white.withValues(alpha: 0.1)
+                                    : const Color(0xFFE5EAF0),
+                              );
+                            }),
+                            shape: WidgetStateProperty.all(
+                              RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(18),
+                              ),
+                            ),
+                            padding: WidgetStateProperty.all(
+                              const EdgeInsets.symmetric(vertical: 12),
+                            ),
+                            elevation: WidgetStateProperty.resolveWith(
+                              (states) => states.contains(WidgetState.selected)
+                                  ? 3
+                                  : 0,
+                            ),
+                          ),
                           segments: [
                             ButtonSegment(
                               value: _LeadFilter.all,
-                              label: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Text('All'),
-                                  const SizedBox(width: 6),
-                                  _leadCountBadge(
-                                    allCount,
-                                    isSelected: _leadFilter == _LeadFilter.all,
-                                  ),
-                                ],
-                              ),
+                              label: _statTile('All', allCount),
                             ),
                             ButtonSegment(
                               value: _LeadFilter.newLeads,
-                              label: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Text('New'),
-                                  const SizedBox(width: 6),
-                                  _leadCountBadge(
-                                    newCount,
-                                    isSelected:
-                                        _leadFilter == _LeadFilter.newLeads,
-                                  ),
-                                ],
-                              ),
+                              label: _statTile('New', newCount),
                             ),
                             ButtonSegment(
                               value: _LeadFilter.todayFollowUp,
-                              label: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Text('Today'),
-                                  const SizedBox(width: 6),
-                                  _leadCountBadge(
-                                    todayCount,
-                                    isSelected:
-                                        _leadFilter == _LeadFilter.todayFollowUp,
-                                  ),
-                                ],
-                              ),
+                              label: _statTile('Today', todayCount),
                             ),
                           ],
                           selected: {_leadFilter},
@@ -1407,6 +1515,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           showSelectedIcon: false,
                         ),
                       ),
+                      if (_offlineQueue.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        _syncBanner(),
+                      ],
                     ],
                   ),
                 ),
@@ -1469,14 +1581,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           : const SmsInboxScreen(),
       bottomNavigationBar: _isSelectionMode
           ? Container(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
               decoration: BoxDecoration(
                 color: Theme.of(context).colorScheme.surface,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(24),
+                ),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.08),
-                    blurRadius: 10,
-                    offset: const Offset(0, -3),
+                    color: Colors.black.withValues(alpha: 0.10),
+                    blurRadius: 20,
+                    offset: const Offset(0, -4),
                   ),
                 ],
               ),
@@ -1491,17 +1606,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             ? null
                             : () => _startBulkWhatsApp(selectedStudents),
                         style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF25D366),
+                          backgroundColor: _waGreen,
                           foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          padding: const EdgeInsets.symmetric(vertical: 13),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(14),
                           ),
                         ),
                         icon: const FaIcon(FontAwesomeIcons.whatsapp, size: 18),
                         label: Text(
                           'Bulk WhatsApp (${selectedStudents.length})',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+                          style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
                       ),
                     ),
@@ -1513,15 +1628,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             ? null
                             : () => _startBulkSms(selectedStudents),
                         style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          padding: const EdgeInsets.symmetric(vertical: 13),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(14),
                           ),
                         ),
                         icon: const Icon(Icons.sms_outlined, size: 18),
                         label: Text(
                           'Bulk SMS (${selectedStudents.length})',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+                          style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
                       ),
                     ),
@@ -1547,11 +1662,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 FloatingActionButton(
                   heroTag: 'fab_dialpad',
                   onPressed: _openDialpad,
-                  backgroundColor:
-                      Theme.of(context).colorScheme.secondaryContainer,
-                  foregroundColor:
-                      Theme.of(context).colorScheme.onSecondaryContainer,
-                  elevation: 3,
+                  backgroundColor: Theme.of(context).brightness == Brightness.dark
+                      ? const Color(0xFF23364A)
+                      : _navyTint,
+                  foregroundColor: Theme.of(context).brightness == Brightness.dark
+                      ? const Color(0xFFB7C9E0)
+                      : _navy,
+                  elevation: 2,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
                   child: const Icon(Icons.dialpad_rounded),
                 ),
                 const SizedBox(height: 12),
@@ -1560,11 +1680,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   onPressed: _addStudent,
                   backgroundColor: _green,
                   foregroundColor: Colors.white,
-                  elevation: 4,
+                  elevation: 5,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
+                  ),
                   icon: const Icon(Icons.person_add_alt_1_rounded),
                   label: const Text(
                     'Add student',
-                    style: TextStyle(fontWeight: FontWeight.w700),
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
                   ),
                 ),
               ],
@@ -2482,9 +2605,11 @@ class _FloatingBottomNavBar extends StatelessWidget {
         ? Colors.white.withValues(alpha: 0.14)
         : Colors.black.withValues(alpha: 0.08);
     final activePillBg = isDark
-        ? _green.withValues(alpha: 0.24)
-        : _green.withValues(alpha: 0.13);
-    final activePillBorder = _green.withValues(alpha: isDark ? 0.35 : 0.24);
+        ? const Color(0xFF2A9D82)
+        : _green;
+    final activePillBorder = isDark
+        ? const Color(0xFF4ADE80).withValues(alpha: 0.3)
+        : const Color(0xFF0E7A5F);
 
     return SafeArea(
       top: false,
@@ -2493,28 +2618,29 @@ class _FloatingBottomNavBar extends StatelessWidget {
         child: Center(
           heightFactor: 1.0,
           child: Container(
-            constraints: const BoxConstraints(minWidth: 224, maxWidth: 256),
-            height: 62,
+            constraints: const BoxConstraints(minWidth: 250, maxWidth: 290),
+            height: 66,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(32),
+              borderRadius: BorderRadius.circular(34),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.14),
-                  blurRadius: 24,
+                  color: const Color(0xFF142B4A)
+                      .withValues(alpha: isDark ? 0.5 : 0.16),
+                  blurRadius: 28,
                   spreadRadius: -2,
-                  offset: const Offset(0, 10),
+                  offset: const Offset(0, 12),
                 ),
               ],
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(32),
+              borderRadius: BorderRadius.circular(34),
               child: BackdropFilter(
                 filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
                 child: Container(
                   padding: const EdgeInsets.all(5),
                   decoration: BoxDecoration(
                     color: glassBg,
-                    borderRadius: BorderRadius.circular(32),
+                    borderRadius: BorderRadius.circular(34),
                     border: Border.all(color: glassBorder, width: 1),
                   ),
                   child: Stack(
@@ -2535,12 +2661,26 @@ class _FloatingBottomNavBar extends StatelessWidget {
                           heightFactor: 1.0,
                           child: Container(
                             decoration: BoxDecoration(
-                              color: activePillBg,
-                              borderRadius: BorderRadius.circular(27),
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  activePillBg,
+                                  Color.lerp(activePillBg, Colors.black, 0.12)!,
+                                ],
+                              ),
+                              borderRadius: BorderRadius.circular(29),
                               border: Border.all(
                                 color: activePillBorder,
                                 width: 1,
                               ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: activePillBg.withValues(alpha: 0.38),
+                                  blurRadius: 14,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ],
                             ),
                           ),
                         ),
@@ -2600,8 +2740,7 @@ class _FloatingNavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final activeColor = isDark ? const Color(0xFF4ADE80) : _green;
+    final activeColor = Colors.white;
     final inactiveColor = theme.colorScheme.onSurfaceVariant;
     final color = selected ? activeColor : inactiveColor;
 
@@ -2609,7 +2748,7 @@ class _FloatingNavItem extends StatelessWidget {
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
-          borderRadius: BorderRadius.circular(27),
+          borderRadius: BorderRadius.circular(29),
           onTap: onTap,
           child: Center(
             child: Column(
@@ -2617,14 +2756,14 @@ class _FloatingNavItem extends StatelessWidget {
               children: [
                 AnimatedScale(
                   duration: const Duration(milliseconds: 200),
-                  scale: selected ? 1.08 : 0.96,
+                  scale: selected ? 1.06 : 0.95,
                   child: Icon(
                     selected ? selectedIcon : icon,
                     color: color,
                     size: 22,
                   ),
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 3),
                 AnimatedDefaultTextStyle(
                   duration: const Duration(milliseconds: 200),
                   style: TextStyle(

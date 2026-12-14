@@ -56,7 +56,7 @@ class _LeadReportsSheet extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Card(
-              color: theme.colorScheme.surfaceContainerLow,
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.035),
               child: Column(
                 children: [
                   _reportTile(

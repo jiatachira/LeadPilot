@@ -473,7 +473,6 @@ class _EditStudentSheetState extends State<EditStudentSheet> {
 
   Widget _buildLogCallView(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
 
     return Form(
       key: _logCallFormKey,
@@ -486,7 +485,7 @@ class _EditStudentSheetState extends State<EditStudentSheet> {
               height: 4,
               width: 40,
               decoration: BoxDecoration(
-                color: const Color(0xFFDDE3E9),
+                color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.25),
                 borderRadius: BorderRadius.circular(4),
               ),
             ),
@@ -496,20 +495,7 @@ class _EditStudentSheetState extends State<EditStudentSheet> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              CircleAvatar(
-                radius: 20,
-                backgroundColor: isDark
-                    ? const Color(0xFF17382F)
-                    : const Color(0xFFEAF3F1),
-                child: Text(
-                  _activeStudent.initials,
-                  style: const TextStyle(
-                    color: _green,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13,
-                  ),
-                ),
-              ),
+              _InitialsAvatar(initials: _activeStudent.initials, radius: 22),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -863,7 +849,7 @@ class _EditStudentSheetState extends State<EditStudentSheet> {
         margin: const EdgeInsets.only(top: 8, bottom: 4),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerLow,
+          color: theme.colorScheme.onSurface.withValues(alpha: 0.035),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
             color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
@@ -895,7 +881,7 @@ class _EditStudentSheetState extends State<EditStudentSheet> {
       margin: const EdgeInsets.only(top: 8, bottom: 4),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerLow,
+        color: theme.colorScheme.onSurface.withValues(alpha: 0.035),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
@@ -991,7 +977,7 @@ class _EditStudentSheetState extends State<EditStudentSheet> {
               height: 4,
               width: 40,
               decoration: BoxDecoration(
-                color: const Color(0xFFDDE3E9),
+                color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.25),
                 borderRadius: BorderRadius.circular(4),
               ),
             ),

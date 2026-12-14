@@ -286,7 +286,7 @@ class _GeminiAiMessageSheetState extends State<GeminiAiMessageSheet> {
               // If API Key is missing, show Setup Card
               if (_apiKey.isEmpty) ...[
                 Card(
-                  color: theme.colorScheme.surfaceContainerLow,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.035),
                   child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Column(
@@ -369,7 +369,7 @@ class _GeminiAiMessageSheetState extends State<GeminiAiMessageSheet> {
               ] else ...[
                 // Student Context Pill Card
                 Card(
-                  color: theme.colorScheme.surfaceContainerLow,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.035),
                   child: Padding(
                     padding: const EdgeInsets.all(12),
                     child: Column(

@@ -318,7 +318,7 @@ class _ManageGeminiAiSheetState extends State<ManageGeminiAiSheet> {
               const SizedBox(height: 14),
               if (_selectedProvider == 'gemini') ...[
                 Card(
-                  color: theme.colorScheme.surfaceContainerLow,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.035),
                   child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Column(
@@ -480,7 +480,7 @@ class _ManageGeminiAiSheetState extends State<ManageGeminiAiSheet> {
                 ],
               ] else ...[
                 Card(
-                  color: theme.colorScheme.surfaceContainerLow,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.035),
                   child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Column(

@@ -101,9 +101,9 @@ class _AppSplashScreenState extends State<AppSplashScreen>
                     center: Alignment(0, -0.15),
                     radius: 0.85,
                     colors: [
-                      Color(0xFF162544),
-                      Color(0xFF0A1020),
-                      Color(0xFF060912),
+                      Color(0xFF123B34),
+                      Color(0xFF0B1A22),
+                      Color(0xFF070F14),
                     ],
                   ),
                 ),
@@ -132,15 +132,15 @@ class _AppSplashScreenState extends State<AppSplashScreen>
                                   shape: BoxShape.circle,
                                   boxShadow: [
                                     BoxShadow(
-                                      color: const Color(0xFF00E5FF).withValues(
-                                        alpha: 0.25 * _glowAnimation.value,
+                                      color: const Color(0xFF1BB98D).withValues(
+                                        alpha: 0.32 * _glowAnimation.value,
                                       ),
                                       blurRadius: 36,
                                       spreadRadius: 8,
                                     ),
                                     BoxShadow(
-                                      color: const Color(0xFF8B5CF6).withValues(
-                                        alpha: 0.2 * _glowAnimation.value,
+                                      color: const Color(0xFF159A76).withValues(
+                                        alpha: 0.24 * _glowAnimation.value,
                                       ),
                                       blurRadius: 48,
                                       spreadRadius: 12,
@@ -166,8 +166,8 @@ class _AppSplashScreenState extends State<AppSplashScreen>
                                 shaderCallback: (bounds) => const LinearGradient(
                                   colors: [
                                     Colors.white,
-                                    Color(0xFFE2E8F0),
-                                    Color(0xFF67E8F9),
+                                    Color(0xFFE4F3EE),
+                                    Color(0xFF6FE7C4),
                                   ],
                                 ).createShader(bounds),
                                 child: const Text(
@@ -187,7 +187,7 @@ class _AppSplashScreenState extends State<AppSplashScreen>
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
                                   letterSpacing: 2.4,
-                                  color: const Color(0xFF67E8F9).withValues(alpha: 0.8),
+                                  color: Color(0xFF6FE7C4),
                                 ),
                               ),
                             ],
@@ -210,8 +210,21 @@ class _AppStartupScreen extends StatelessWidget {
   const _AppStartupScreen();
 
   @override
-  Widget build(BuildContext context) => const Scaffold(
-    body: Center(child: CircularProgressIndicator(color: _green)),
+  Widget build(BuildContext context) => Scaffold(
+    body: Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: const [
+          LeadPilotAppIcon(size: 64),
+          SizedBox(height: 18),
+          SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2.4, color: _green),
+          ),
+        ],
+      ),
+    ),
   );
 }
 

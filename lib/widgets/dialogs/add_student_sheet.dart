@@ -84,32 +84,12 @@ class _AddStudentSheetState extends State<_AddStudentSheet> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Center(
-                  child: Container(
-                    height: 4,
-                    width: 40,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFDDE3E9),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
+                const _SheetHeader(
+                  title: 'Add New Student',
+                  subtitle:
+                      'Add one contact per line using Name - Contact Number.',
+                  icon: Icons.person_add_alt_1_rounded,
                 ),
-                const SizedBox(height: 22),
-                Text(
-                  'Add New Student',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurface,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Add one contact per line using Name - Contact Number.',
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 18),
                 TextFormField(
                   controller: _entriesController,
                   autofocus: true,
@@ -151,49 +131,19 @@ class _AddStudentSheetState extends State<_AddStudentSheet> {
                 Row(
                   children: [
                     Expanded(
-                      child: SizedBox(
-                        height: 52,
-                        child: OutlinedButton(
-                          onPressed: () => Navigator.of(context).pop(),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: Theme.of(context)
-                                .colorScheme
-                                .onSurface,
-                            side: BorderSide(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .outlineVariant,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                          ),
-                          child: const Text('Cancel'),
-                        ),
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Text('Cancel'),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: SizedBox(
-                        height: 52,
-                        child: ElevatedButton(
-                          onPressed: () {
-                            if (!_formKey.currentState!.validate()) return;
-                            Navigator.of(context).pop(_parseEntries());
-                          },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: _green,
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                          ),
-                          child: const Text(
-                            'Save Student(s)',
-                            style: TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                        ),
+                      child: FilledButton(
+                        onPressed: () {
+                          if (!_formKey.currentState!.validate()) return;
+                          Navigator.of(context).pop(_parseEntries());
+                        },
+                        child: const Text('Save Student(s)'),
                       ),
                     ),
                   ],

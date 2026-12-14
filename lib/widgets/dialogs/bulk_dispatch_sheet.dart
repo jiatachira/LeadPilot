@@ -293,7 +293,7 @@ class _BulkDispatchSheetState extends State<BulkDispatchSheet> {
                 padding:
                     const EdgeInsets.symmetric(vertical: 36, horizontal: 16),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerLow,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.035),
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: Column(
@@ -431,7 +431,7 @@ class _BulkDispatchSheetState extends State<BulkDispatchSheet> {
                           color: isCurrent
                               ? theme.colorScheme.primaryContainer
                                   .withValues(alpha: 0.3)
-                              : theme.colorScheme.surfaceContainerLow,
+                              : theme.colorScheme.onSurface.withValues(alpha: 0.035),
                           borderRadius: BorderRadius.circular(10),
                           border: isCurrent
                               ? Border.all(
@@ -484,7 +484,7 @@ class _BulkDispatchSheetState extends State<BulkDispatchSheet> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerLow,
+        color: theme.colorScheme.onSurface.withValues(alpha: 0.035),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
@@ -1127,7 +1127,7 @@ class _ManageWhatsAppTemplatesSheetState
                   itemBuilder: (context, index) {
                     final item = _templates[index];
                     return Card(
-                      color: theme.colorScheme.surfaceContainerLow,
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.035),
                       margin: EdgeInsets.zero,
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),

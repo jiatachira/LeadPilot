@@ -83,7 +83,7 @@ class MessageChoiceSheet extends StatelessWidget {
               ),
               const SizedBox(height: 18),
               Card(
-                color: theme.colorScheme.surfaceContainerLow,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.035),
                 child: Column(
                   children: [
                     ListTile(
